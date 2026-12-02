@@ -219,5 +219,13 @@
     "code": "npm login --auth-type=web --registry=https://registry.npmjs.org\nnpm whoami --registry=https://registry.npmjs.org/\nnpm publish --registry=https://registry.npmjs.org//",
     "tags": [],
     "createdAt": 1793282833642
+  },
+  {
+    "id": "1796175689852",
+    "title": "UIUX",
+    "lang": "TEXT",
+    "code": "Web开发需遵守的准则：\n 原生 confirm，alert等需要已换成的自定义弹窗toast modal等",
+    "tags": [],
+    "createdAt": 1796175689852
   }
 ]
