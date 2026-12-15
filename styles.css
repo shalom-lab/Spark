@@ -63,14 +63,14 @@ aside { width: 232px; flex: none; display: flex; flex-direction: column; backgro
 .brand button:first-child { font-size: 25px; letter-spacing: -.035em; gap: 12px; color: var(--ink); font-weight: 750; padding: 0; background: none }
 .brand img { width: 32px }
 nav { flex: 1; overflow: auto; padding: 12px 16px 24px }
-nav > button { gap: 12px; width: 100%; justify-content: start; padding: 10px 12px; margin-bottom: 2px; color: color-mix(in srgb,var(--ink) 84%,var(--sub)) }
+nav > button { gap: 12px; width: 100%; justify-content: start; padding: 8px 12px; margin-bottom: 2px; color: color-mix(in srgb,var(--ink) 84%,var(--sub)) }
 nav small { margin-left: auto }
 [aria-pressed=true]:is(nav button, .tags button) { background: var(--active); color: var(--accent) }
 nav [aria-pressed=true] small { color: inherit }
 h3 { font-size: 12px; color: var(--soft); letter-spacing: .06em; margin: 28px 12px 10px; font-weight: 600; text-transform: uppercase }
 .dot { display: block; width: 9px; height: 9px; margin: 0 5px; border-radius: 50%; flex: none }
 .tags { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0 }
-nav .tags { padding: 4px 8px }
+nav .tags { padding: 4px 8px; gap: 5px }
 .tags button { font-size: 12px; padding: 4px 8px; border-radius: 6px; line-height: 18px; background: var(--hover); max-width: 100% }
 .tags button:hover { color: var(--accent); background: var(--active) }
 .source { border-top: 1px solid var(--edge); border-radius: 0; color: var(--ink); text-align: left; gap: 12px; padding: 20px 24px }
@@ -104,13 +104,12 @@ article {
     min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto;
     grid-template-areas: 'summary star' 'preview preview' 'tags copy';
     align-items: center; border: 1px solid var(--edge); border-radius: 14px;
-    padding: 16px 16px 10px; background: var(--surface); transition: border-color .18s;
+    padding: 16px 16px 10px; background: color-mix(in srgb,var(--lang) 3%,var(--surface)); transition: border-color .18s;
 }
 article:hover, article:focus-within { border-color: color-mix(in srgb,var(--sub) 55%,var(--edge)) }
 .summary { grid-area: summary; color: var(--ink); text-align: left; padding: 0; gap: 12px; justify-content: start }
 .summary:hover { background: transparent; color: var(--accent) }
-.badge { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; flex: none; font: bold 16px var(--mono); background: color-mix(in srgb,var(--lang) 13%,transparent); color: var(--lang) }
-.light .badge { color: color-mix(in srgb,var(--lang) 48%,black); background: color-mix(in srgb,var(--lang) 23%,white) }
+.badge { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; flex: none; font: bold 16px var(--mono); background: var(--lang); color: #141619 }
 .heading { min-width: 0 }
 .heading strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance; font-size: 16px; font-weight: 600; line-height: 24px }
 .heading small { margin-top: 2px }

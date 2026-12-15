@@ -7,6 +7,7 @@ const http = require('node:http');
 
 const server = http.createServer((req, res) => {
     const file = req.url === '/' ? 'index.html' : req.url.slice(1);
+    if (file === 'snippets.json') return res.end(fs.readFileSync(file));
     if (!/^(vendor\/)?[\w.-]+\.(html|js|css|svg)$/.test(file) || !fs.existsSync(file)) {
         return res.writeHead(404).end();
     }
@@ -51,6 +52,15 @@ async function test(browser) {
     }
     async function closed() { await el('dialog').waitFor({state: 'hidden'}); }
     await page.goto(url);
+    await cards(JSON.parse(fs.readFileSync('snippets.json', 'utf8')).length);
+    assert.equal(await page.locator('.star,.add,.actions button:not(.copy)').count(), 0);
+    await click('.summary');
+    assert.equal(await page.locator('dialog footer').count(), 0);
+    await page.keyboard.press('Escape');
+    await click('.source');
+    await click('.switch-library');
+    await closed();
+    console.log('PASS read-only site preview and switch to local library');
     await cards(9);
     assert.equal(calls.length, 0);
     await page.keyboard.press('/');
@@ -214,7 +224,6 @@ async function test(browser) {
     await page.keyboard.press('Escape');
     await click('footer .danger');
     await page.evaluate(() => {
-        localStorage.removeItem('spark_connection');
         localStorage.setItem('spark_repo', 'owner/data');
         localStorage.setItem('spark_token', 'legacy-test');
     });
@@ -229,6 +238,8 @@ async function test(browser) {
     await click('.source');
     await click('dialog .primary');
     await closed();
+    assert.equal(await page.evaluate(() => localStorage.getItem('gh-spark-token')), 'legacy-test');
+    assert.equal(await page.evaluate(() => localStorage.getItem('gh-spark-repo')), 'owner/data');
     await page.reload();
     await cards(JSON.parse(file).length);
     await click('.source');

@@ -1,24 +1,25 @@
 // Local and GitHub collections are independent. A revision belongs to one collection only.
 const LOCAL_KEY = 'spark_snippets';
-const AUTH_KEY = 'spark_connection';
 
 function readSetting(key) {
     try { return localStorage.getItem(key); } catch { return null; }
 }
 
 function connection() {
-    try {
-        const stored = readSetting(AUTH_KEY);
-        if (stored) return JSON.parse(stored);
-        const token = readSetting('spark_token');
-        const repo = readSetting('spark_repo');
+    for (const prefix of ['gh-spark-', 'spark_']) {
+        const token = readSetting(prefix + 'token');
+        const repo = readSetting(prefix + 'repo');
         if (token && repo) return { token, repo };
-    } catch { /* A broken setting must not block local use. */ }
+    }
     return null;
 }
 
 function remember(config) {
-    localStorage.setItem(AUTH_KEY, JSON.stringify(config));
+    localStorage.removeItem('gh-spark-token');
+    if (config) {
+        localStorage.setItem('gh-spark-repo', config.repo);
+        localStorage.setItem('gh-spark-token', config.token);
+    } else localStorage.removeItem('gh-spark-repo');
     localStorage.removeItem('spark_token');
     localStorage.removeItem('spark_repo');
 }
@@ -56,7 +57,12 @@ async function request(config, file = true, body) {
     return response.json();
 }
 
-async function loadCollection(config) {
+async function loadCollection(config, preview) {
+    if (preview) {
+        const res = await fetch('./snippets.json', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+        if (!res.ok) throw Error('network');
+        return { revision: null, items: parseCollection(await res.text()) };
+    }
     if (!config) {
         const revision = readSetting(LOCAL_KEY);
         return { revision, items: revision === null ? examples() : parseCollection(revision) };

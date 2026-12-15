@@ -45,7 +45,7 @@
         </nav>
         <button class="source" @click="open('settings')" :disabled="busy">
             <icon :name="active?'Cloud':'HardDrive'"></icon>
-            <span class="truncate">{{ active?.repo || t('本地存储','Local storage') }}
+            <span class="truncate">{{ source }}
                 <small>{{ active ? t('管理 GitHub 同步','Manage GitHub sync') : t('连接 GitHub','Connect GitHub') }}</small>
             </span>
             <icon name="ChevronRight"></icon>
@@ -64,7 +64,8 @@
             <button @click="light=!light" :title="t('切换主题','Toggle theme')"><icon :name="light?'Moon':'Sun'"></icon></button>
             <button @click="open('settings')" :disabled="busy" :title="t('设置','Settings')"><icon name="Settings"></icon></button>
             <span class="divider"></span>
-            <button class="primary add" :disabled="!ready || busy" @click="open('edit')" :aria-label="t('新建片段','New snippet')">
+            <button v-if="preview" class="primary" @click="open('settings')" :disabled="busy">{{ t('只读','Read only') }}</button>
+            <button v-else class="primary add" :disabled="!ready || busy" @click="open('edit')" :aria-label="t('新建片段','New snippet')">
                 <icon name="Plus"></icon><span>{{ t('新建片段','New snippet') }}</span>
             </button>
         </header>
@@ -73,7 +74,7 @@
                 <div class="toolbar">
                     <h1 class="truncate">{{ query.trim() ? t('搜索结果','Search results') : category ? language(category)[0] : starred ? t('我的收藏','Favorites') : t('全部片段','All snippets') }}</h1>
                     <span class="total" aria-live="polite">{{ results.length }}</span>
-                    <button class="refresh" @click="load(active)" :disabled="busy" :title="t('刷新片段库','Refresh')"><icon name="RefreshCw" :class="{spin:busy}"></icon></button>
+                    <button class="refresh" @click="refresh()" :disabled="busy" :title="t('刷新片段库','Refresh')"><icon name="RefreshCw" :class="{spin:busy}"></icon></button>
                     <label class="sort">
                         <icon name="ArrowUpDown"></icon>
                         <span>{{ sort==='recent'?t('最近更新','Last updated'):sort==='old'?t('最早更新','Oldest first'):t('标题排序','By title') }}</span>
@@ -90,7 +91,7 @@
                     </div>
                 </div>
                 <div v-if="problem && !panel" class="error" role="alert">{{ problem }}
-                    <button @click="load(active)">{{ t('重试','Retry') }}</button>
+                    <button @click="refresh()">{{ t('重试','Retry') }}</button>
                     <button @click="open('settings')">{{ t('设置','Settings') }}</button>
                 </div>
                 <div v-if="!ready && busy" class="empty">{{ t('正在读取片段…','Loading snippets…') }}</div>
@@ -98,6 +99,7 @@
                     <icon :name="query?'Search':starred?'Star':'CodeXml'"></icon>
                     <h2>{{ query?t('没有匹配的片段','No matches'):starred?t('还没有收藏','No favorites yet'):t('片段库为空','No snippets yet') }}</h2>
                     <button v-if="query || starred || category" @click="filter()">{{ t('查看全部片段','Show all snippets') }}</button>
+                    <button v-else-if="preview" @click="open('settings')">{{ t('切换片段库','Switch library') }}</button>
                     <button v-else @click="open('edit')">{{ t('新建第一个片段','Create a snippet') }}</button>
                 </div>
                 <section :class="['cards',{list}]">
@@ -109,7 +111,7 @@
                                 <small class="truncate">{{ language(s.lang)[0] }} <b>·</b> {{ lines(s.code) }} {{ t('行','lines') }}</small>
                             </span>
                         </button>
-                        <button class="star" :aria-pressed="!!s.favorite" :title="s.favorite?t('取消收藏','Unfavorite'):t('收藏','Favorite')" @click="favorite(s)" :disabled="busy"><icon name="Star"></icon></button>
+                        <button v-if="!preview" class="star" :aria-pressed="!!s.favorite" :title="s.favorite?t('取消收藏','Unfavorite'):t('收藏','Favorite')" @click="favorite(s)" :disabled="busy"><icon name="Star"></icon></button>
                         <button v-if="!list" class="preview" @click="open('view',s)" :aria-label="t('查看完整代码','View code')+' '+s.title">
                             <preview-code :text="s.code" :lang="s.lang"></preview-code>
                         </button>
@@ -117,7 +119,7 @@
                             <button v-for="tag in s.tags" @click="toggleTag(tag)" :aria-pressed="tagged(tag)" :title="tag"><span class="truncate"># {{ tag }}</span></button>
                         </div>
                         <div class="actions">
-                            <button @click="open('edit',s)" :title="t('编辑片段','Edit snippet')" :disabled="busy"><icon name="Pencil"></icon></button>
+                            <button v-if="!preview" @click="open('edit',s)" :title="t('编辑片段','Edit snippet')" :disabled="busy"><icon name="Pencil"></icon></button>
                             <button class="copy" @click="copy(s)" :title="t('复制代码','Copy code')"><icon :name="copied===s.id?'Check':'Copy'"></icon></button>
                         </div>
                     </article>
@@ -139,11 +141,14 @@
         <div class="error" v-if="problem" role="alert">{{ problem }}</div>
         <form v-if="panel==='settings'" @submit.prevent="connect">
             <p class="mobile"><button type="button" @click="locale=t('en','zh')">{{ t('切换到英文','切换到中文') }}</button></p>
-            <strong>{{ active?.repo || t('本地存储','Local storage') }}</strong>
+            <strong>{{ source }}</strong>
             <p>{{ t('本地库与 GitHub 仓库独立保存，切换不会合并或上传现有片段。','Switching libraries never merges or uploads existing snippets.') }}</p>
             <div class="row">
                 <button type="button" :disabled="!ready" @click="backup"><icon name="Download"></icon>{{ t('导出 JSON','Export JSON') }}</button>
                 <button v-if="active" type="button" @click="load(null,true)" :disabled="busy">{{ t('断开连接','Disconnect') }}</button>
+                <button v-else-if="hosted" class="switch-library" type="button" @click="load(null,true,!preview)" :disabled="busy">
+                    {{ preview ? t('切换到本地库','Use local library') : t('站点只读预览','Preview site library') }}
+                </button>
             </div>
             <hr>
             <label>{{ t('GitHub 仓库','GitHub repository') }}<input v-model="draft.repo" required placeholder="username/repo" autocapitalize="off" :disabled="busy" spellcheck="false"></label>
@@ -162,7 +167,7 @@
             </div>
             <pre class="full" tabindex="0"><code v-html="highlight(selected.code,selected.lang)"></code></pre>
             <div class="tags"><button v-for="tag in selected.tags" @click="toggleTag(tag);close()"># {{ tag }}</button></div>
-            <footer>
+            <footer v-if="!preview">
                 <button class="danger" @click="open('delete',selected)"><icon name="Trash2"></icon>{{ t('删除','Delete') }}</button>
                 <button class="primary" @click="open('edit',selected)"><icon name="Pencil"></icon>{{ t('编辑片段','Edit snippet') }}</button>
             </footer>

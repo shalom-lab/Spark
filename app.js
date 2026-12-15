@@ -77,6 +77,10 @@ createApp({
 
         const items = shallowRef([]);
         const active = shallowRef(connection());
+        const hosted = /^https?:$/.test(location.protocol);
+        const preview = ref(hosted && !active.value && readSetting('spark_library') !== 'local');
+        const source = computed(() => preview.value ? t('站点片段 · 只读', 'Site · Read only')
+            : active.value?.repo || t('本地存储','Local storage'));
         const draft = ref({});
         const ready = ref(false);
         const busy = ref(false);
@@ -154,11 +158,13 @@ createApp({
                 nextTick(() => document.querySelector('[role=alert]')?.scrollIntoView({ block: 'nearest' }));
             } finally { busy.value = false; }
         }
-        function load(config, switching = false, initial = false) {
+        function load(config, switching = false, asPreview = false, initial = false) {
             return run(async () => {
-                const data = await loadCollection(config);
+                const data = await loadCollection(config, asPreview);
                 if (switching) {
-                    remember(config && draft.value.remember ? config : null);
+                    if (config || active.value) remember(config && draft.value.remember ? config : null);
+                    if (!config) preference('spark_library', asPreview ? 'site' : 'local');
+                    preview.value = asPreview;
                     active.value = config;
                     filter();
                     close();
@@ -169,11 +175,14 @@ createApp({
                 if (!initial) notify(t('片段库已加载', 'Library loaded'));
             });
         }
+        function refresh(initial = false) {
+            return load(active.value, false, preview.value, initial);
+        }
         function connect() {
             load({ repo: draft.value.repo.trim(), token: draft.value.token.trim() }, true);
         }
         function commit(next, message, reset = false) {
-            if (!ready.value) return;
+            if (!ready.value || preview.value) return;
             return run(async () => {
                 revision = await saveCollection(active.value, revision, next);
                 items.value = next;
@@ -293,7 +302,7 @@ createApp({
             form.value.code = el.value;
         }
         onMounted(() => {
-            load(active.value, false, true);
+            refresh(true);
             matchMedia('(max-width: 1000px)').addEventListener('change', () => drawer.value = false);
             window.addEventListener('beforeunload', e => {
                 if (dirty() || busy.value && ready.value) { e.preventDefault(); e.returnValue = true; }
@@ -319,7 +328,7 @@ createApp({
             drawer, query, category, starred, sort, search, main, selected, form, editor, mirror, gutter, confirming,
             favorites, counts, tags, options, results, filter, tagged, toggleTag, load, connect, favorite, open,
             close, cancel, save, remove, copy, backup, syncScroll, indent, language, lines, highlight,
-            badge, size, copied, highlighted, lineNumbers, focusCode };
+            badge, size, copied, highlighted, lineNumbers, focusCode, preview, source, hosted, refresh };
     }
 }).component('preview-code', {
     props: ['text', 'lang'],

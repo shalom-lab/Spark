@@ -161,5 +161,73 @@
       "ai"
     ],
     "createdAt": 1775620159463
+  },
+  {
+    "id": "1778399234387",
+    "title": "DT颜色映射",
+    "lang": "R",
+    "code": "make_dt <- function(data, scrollX=FALSE, ordering=FALSE, heat_cols=NULL, n_bins=6) {\n\n  dt <- datatable(\n    data,\n    rownames=FALSE,\n    selection=\"none\",\n    options=list(\n      dom=if(scrollX)\"ft\" else \"t\",\n      scrollX=scrollX,\n      ordering=ordering\n    )\n  )\n\n  if(!is.null(heat_cols)) {\n    for(col in heat_cols) {\n\n      x <- data[[col]]\n      if(!is.numeric(x)) next\n      if(all(is.na(x))) next\n\n      brks <- unique(seq(min(x, na.rm=TRUE), max(x, na.rm=TRUE), length.out=n_bins))\n      brks <- sort(brks)\n      if(length(brks) < 2) next\n\n      cols <- colorRampPalette(c(\"#fee2e2\",\"#fca5a5\",\"#60a5fa\",\"#1d4ed8\"))(length(brks)+1)\n\n      dt <- dt %>% formatStyle(\n        col,\n        backgroundColor = styleInterval(brks, cols)\n      )\n    }\n  }\n\n  dt\n}",
+    "tags": [],
+    "createdAt": 1778399234387
+  },
+  {
+    "id": "1780918720619",
+    "title": "reactable",
+    "lang": "R",
+    "code": "library(reactable)\nlibrary(htmltools)\nlibrary(dplyr)\n\n# Use mtcars dataset and create aggregated summary\ndf_plot2 <- mtcars %>%\n  group_by(cyl) %>%\n  summarise(\n    valid_est = mean(mpg),      # Valid estimate (like your valid_est)\n    model_est = mean(hp),       # Model estimate (like your model_est)\n    overlap = ifelse(mean(mpg) > 20 & mean(hp) < 150, TRUE, FALSE)  # Overlap condition\n  ) %>%\n  mutate(\n    compare = \"\"  # Empty column for the comparison bar\n  )\n\n# The bar_compare function (unchanged)\nbar_compare <- function(valid, model, overlap) {\n  \n  if (is.na(valid) || is.na(model)) {\n    return(div(\"Missing\"))\n  }\n  \n  maxv <- max(valid, model)\n  \n  vw <- valid / maxv * 100\n  mw <- model / maxv * 100\n  \n  bg <- ifelse(\n    is.na(overlap), \"#f3f4f6\",\n    ifelse(overlap, \"#ecfdf5\", \"#fef2f2\")\n  )\n  \n  div(\n    style = paste0(\n      \"width:220px;height:36px;background:\", bg,\n      \";border-radius:6px;position:relative;padding:4px;\"\n    ),\n    \n    div(style = paste0(\n      \"position:absolute;top:7px;left:4px;height:10px;\n       width:\", vw, \"%;background:#2563eb;border-radius:4px;\"\n    )),\n    \n    div(style = paste0(\n      \"position:absolute;top:20px;left:4px;height:10px;\n       width:\", mw, \"%;background:#dc2626;border-radius:4px;\"\n    ))\n  )\n}\n\n# Create the reactable\nreactable(df_plot2,\n          columns = list(\n            cyl = colDef(name = \"Cylinders\", width = 100),\n            valid_est = colDef(name = \"MPG (Valid)\", width = 120, \n                               format = colFormat(digits = 1)),\n            model_est = colDef(name = \"HP (Model)\", width = 120,\n                               format = colFormat(digits = 0)),\n            overlap = colDef(\n              name = \"Overlap\", width = 80,\n              cell = function(v) {\n                bg = if(is.na(v)) \"#f3f4f6\" else if(v) \"#ecfdf5\" else \"#fef2f2\"\n                txt = if(is.na(v)) \"NA\" else if(v) \"✓\" else \"✗\"\n                div(style = paste0(\"background:\", bg, \";padding:4px 8px;border-radius:6px;font-weight:600;text-align:center;\"), txt)\n              }\n            ),\n            compare = colDef(name = \"MPG vs HP\", width = 500, html = TRUE,\n                             cell = function(value, index) {\n                               row <- df_plot2[index,]\n                               bar_compare(row$valid_est, row$model_est, row$overlap)\n                             }\n            )\n          ),\n          width = \"100%\",\n          fullWidth = TRUE,\n          pagination = FALSE,\n          resizable = TRUE,\n          striped = TRUE,\n          bordered = TRUE,\n          highlight = TRUE\n)",
+    "tags": [
+      "reactable"
+    ],
+    "createdAt": 1780918720619
+  },
+  {
+    "id": "1781096934876",
+    "title": "gt",
+    "lang": "R",
+    "code": "# 1. 加载必要的包\nlibrary(gt)\nlibrary(tidyverse) # 用于切片数据，方便演示\n\ndf<-mtcars %>% head(10) %>%\n  select(mpg,disp) %>%\n  rownames_to_column(var = \"car_model\") %>%\n  mutate(disp2=disp,\n         var1=1:10,\n         var2=1:10+100,\n         var3=exp(1:10),\n         var4=exp(1:10)*3)\n\ndf %>%\n  gt() %>%\n  data_color(\n    columns = c(mpg, disp,var1,var2,var3,var4),\n    fn = scales::col_numeric(\n      palette = \"Blues\",\n      domain = NULL\n    )\n  ) %>%\n  fmt_number(\n    columns = c(var3,var4), # 选中要变小数点的列\n    decimals = 1 # 设置保留 2 位小数\n  ) %>%\n  data_color(\n    columns = disp2,\n    fn = scales::col_numeric(\n      palette = \"Blues\", \n      domain = df$disp # 👈 关键：看这里！强行绑定原始数值\n    )\n  ) %>%\n  text_transform(\n    locations = cells_body(columns = disp2), # 改变 mpg 列的文字\n    fn = function(x) {\n      df$var1\n    }\n  ) %>%\n  opt_interactive(\n    use_compact_mode = TRUE, use_search = TRUE, use_sorting = TRUE,\n    use_page_size_select = TRUE, page_size_default = 150\n  )\n",
+    "tags": [
+      "gt",
+      "table"
+    ],
+    "createdAt": 1781096934876
+  },
+  {
+    "id": "1784097212679",
+    "title": "谷歌商店",
+    "lang": "YAML",
+    "code": "name: Publish to Web Stores\n\non:\n  push:\n    tags:\n      - \"v*\"\n  # 手动触发：把某个已发布的 tag 版本推到商店（默认取最新 v* tag）\n  workflow_dispatch:\n\njobs:\n  publish:\n    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')\n    runs-on: ubuntu-latest\n\n    steps:\n      - name: Checkout\n        uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n\n      - name: Resolve tag and version\n        id: meta\n        shell: bash\n        run: |\n          if [ \"${{ github.event_name }}\" = \"push\" ]; then\n            TAG=\"${GITHUB_REF_NAME}\"\n          else\n            TAG=$(git describe --tags --abbrev=0 --match \"v*\")\n          fi\n\n          VERSION=\"${TAG#v}\"\n\n          if [[ ! \"$VERSION\" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$ ]]; then\n            echo \"::error::Invalid tag '${TAG}'. Use semver tags like v1.2.3\"\n            exit 1\n          fi\n\n          echo \"tag=${TAG}\" >> \"$GITHUB_OUTPUT\"\n          echo \"version=${VERSION}\" >> \"$GITHUB_OUTPUT\"\n          echo \"Using tag: ${TAG} → version: ${VERSION}\"\n\n      - name: Checkout tag\n        if: github.event_name == 'workflow_dispatch'\n        run: git checkout \"${{ steps.meta.outputs.tag }}\"\n\n      - name: Sync package.json version\n        run: node scripts/sync-version.mjs \"${{ steps.meta.outputs.version }}\"\n\n      - name: Setup Node.js\n        uses: actions/setup-node@v4\n        with:\n          node-version: 20\n          cache: npm\n\n      - name: Install dependencies\n        run: npm ci\n\n      - name: Build extension\n        run: npm run build\n\n      - name: Package extension\n        run: npm run package\n\n      - name: Verify manifest version\n        run: |\n          node --input-type=module -e \"\n          import fs from 'node:fs';\n          const expected = '${{ steps.meta.outputs.version }}';\n          const manifest = JSON.parse(\n            fs.readFileSync('build/chrome-mv3-prod/manifest.json', 'utf8')\n          );\n          if (manifest.version !== expected) {\n            console.error(\\`manifest.version=\\${manifest.version}, expected=\\${expected}\\`);\n            process.exit(1);\n          }\n          console.log('manifest.version OK:', manifest.version);\n          \"\n\n      - name: Upload to Chrome Web Store\n        env:\n          EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}\n          CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}\n          CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}\n          REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}\n        run: |\n          if [ -z \"$EXTENSION_ID\" ] || [ -z \"$CLIENT_ID\" ] || [ -z \"$CLIENT_SECRET\" ] || [ -z \"$REFRESH_TOKEN\" ]; then\n            echo \"::error::Missing Chrome Web Store secrets. Configure CHROME_EXTENSION_ID, CHROME_CLIENT_ID, CHROME_CLIENT_SECRET, and CHROME_REFRESH_TOKEN.\"\n            exit 1\n          fi\n\n          npx --yes chrome-webstore-upload-cli@3 upload \\\n            --extension-id \"$EXTENSION_ID\" \\\n            --client-id \"$CLIENT_ID\" \\\n            --client-secret \"$CLIENT_SECRET\" \\\n            --refresh-token \"$REFRESH_TOKEN\" \\\n            --source \"build/chrome-mv3-prod.zip\" \\\n            --auto-publish",
+    "tags": [
+      "github_action"
+    ],
+    "createdAt": 1784097212679
+  },
+  {
+    "id": "1784101567602",
+    "title": "Excel颜色映射",
+    "lang": "R",
+    "code": "library(openxlsx)\n\n# 1. 创建工作簿和工作表\nwb <- createWorkbook()\naddWorksheet(wb, \"Elegant Heatmap\", gridLines = TRUE)\n\n# 2. 生成一个平滑变化的二维数学矩阵（波纹效果，让渐变看起来非常丝滑）\nrows <- 15\ncols <- 15\ngrid_data <- outer(1:rows, 1:cols, function(x, y) {\n  # 利用正弦和余弦函数制造出中心高、四周平滑起伏的波动效果\n  round(sin(x / 2.5) * cos(y / 2.5) * 100, 1)\n})\ndf <- as.data.frame(grid_data)\n\n# 3. 将数据写入工作表\nwriteData(wb, \"Elegant Heatmap\", df, colNames = FALSE, rowNames = FALSE)\n\n# 4. 精心挑选的高级感 3 色渐变\n# 极小值 (深青蓝) -> 中间值 (珍珠白) -> 最大值 (暖橙金)\nmy_palette <- c(\"#005F73\", \"#E9D8A6\", \"#AE2012\")\n\n# 5. 应用条件格式化 (colourScale)\n# 这里不指定 rule（设为 NULL），openxlsx 会自动根据单元格的实际最小值、中位数和最大值进行平滑过渡\nconditionalFormatting(\n  wb, \"Elegant Heatmap\",\n  cols = 1:ncol(df),\n  rows = 1:nrow(df),\n  style = my_palette,\n  rule = NULL,          # 自动计算 Min, Mid, Max\n  type = \"colourScale\"\n)\n\n# 6. 美化单元格外观（把单元格改成正方形，更像一个精致的热力图像素块）\nsetColWidths(wb, \"Elegant Heatmap\", cols = 1:ncol(df), widths = 4.5)\nsetRowHeights(wb, \"Elegant Heatmap\", rows = 1:nrow(df), heights = 24)\n\n# 7. 保存文件\nsaveWorkbook(wb, \"BeautifulColorScale.xlsx\", overwrite = TRUE)\n",
+    "tags": [
+      "openxlsx",
+      "excel"
+    ],
+    "createdAt": 1784101567602
+  },
+  {
+    "id": "1793282833642",
+    "title": "NPM发布",
+    "lang": "BASH",
+    "code": "npm login --auth-type=web --registry=https://registry.npmjs.org\nnpm whoami --registry=https://registry.npmjs.org/\nnpm publish --registry=https://registry.npmjs.org//",
+    "tags": [],
+    "createdAt": 1793282833642
+  },
+  {
+    "id": "1796175689852",
+    "title": "UIUX",
+    "lang": "TEXT",
+    "code": "Web开发需遵守的准则：\n 原生 confirm，alert等需要已换成的自定义弹窗toast modal等",
+    "tags": [
+      "提示词"
+    ],
+    "createdAt": 1796175689852
   }
 ]
