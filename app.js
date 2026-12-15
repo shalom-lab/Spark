@@ -84,6 +84,10 @@ createApp({
         const draft = ref({});
         const ready = ref(false);
         const busy = ref(false);
+        const pending = ref(0);
+        const syncError = ref('');
+        const syncStatus = computed(() => syncError.value ? t('同步暂停', 'Sync paused')
+            : t('正在同步', 'Syncing') + ' · ' + pending.value);
         const problem = ref('');
         const dialog = ref(null);
         const panel = ref('');
@@ -102,7 +106,7 @@ createApp({
         const confirming = ref(false);
         const highlighted = computed(() => highlight(form.value.code || '', form.value.lang || 'TEXT'));
         const lineNumbers = computed(() => numbers(lines(form.value.code || '')));
-        let revision, original, previousError;
+        let revision, original, previousError, sending = false, attempted;
 
         const favorites = computed(() => items.value.filter(s => s.favorite).length);
         const counts = computed(() => {
@@ -159,6 +163,7 @@ createApp({
             } finally { busy.value = false; }
         }
         function load(config, switching = false, asPreview = false, initial = false) {
+            if (pending.value) return;
             return run(async () => {
                 const data = await loadCollection(config, asPreview);
                 if (switching) {
@@ -179,15 +184,83 @@ createApp({
             return load(active.value, false, preview.value, initial);
         }
         function connect() {
-            load({ repo: draft.value.repo.trim(), token: draft.value.token.trim() }, true);
+            const config = { repo: draft.value.repo.trim(), token: draft.value.token.trim() };
+            if (!pending.value) return load(config, true);
+            if (!syncError.value || config.repo !== active.value.repo) return;
+            try { remember(draft.value.remember ? config : null); }
+            catch { problem.value = t(...errors.storage); return; }
+            active.value = config;
+            close();
+            sync();
+        }
+
+        // Each immutable snapshot includes all earlier actions. Only one PUT may own the current SHA.
+        async function sync() {
+            if (sending || !pending.value) return;
+            sending = true;
+            const retry = !!syncError.value;
+            syncError.value = '';
+            try {
+                if (retry) {
+                    // A timed-out request may already have reached GitHub.
+                    const remote = await loadCollection(active.value);
+                    if (remote.revision !== revision) {
+                        if (!attempted || JSON.stringify(remote.items) !== JSON.stringify(attempted.items)) {
+                            throw Error('conflict');
+                        }
+                        revision = remote.revision;
+                        pending.value -= attempted.count;
+                        attempted = null;
+                    }
+                }
+                while (pending.value) {
+                    attempted = { items: items.value, count: pending.value };
+                    revision = await saveCollection(active.value, revision, attempted.items);
+                    pending.value -= attempted.count;
+                    attempted = null;
+                }
+                notify(t('更新完成，已同步到 GitHub', 'Changes synced to GitHub'));
+            } catch (err) {
+                if (err.message === 'conflict') {
+                    syncError.value = t('远端已更改，未覆盖。请先导出备份，再重新加载。', 'Remote changed. Export a backup before reloading.');
+                } else if (err.message === 'network' || !errors[err.message]) {
+                    syncError.value = t('连接失败。请检查网络后重试同步。', 'Check your connection and retry sync.');
+                } else syncError.value = t(...errors[err.message]);
+                notify(t('GitHub 同步暂停，改动仍保留在当前页面', 'Sync paused. Changes are still on this page.'));
+            } finally { sending = false; }
+        }
+        async function discardPending() {
+            if (!syncError.value || !confirm(t('放弃本页所有未同步的更改，重新读取 GitHub？',
+                'Discard all unsynced changes and reload from GitHub?'))) return;
+            await run(async () => {
+                const remote = await loadCollection(active.value);
+                revision = remote.revision;
+                items.value = remote.items;
+                pending.value = 0;
+                attempted = null;
+                syncError.value = '';
+                filter();
+                notify(t('已重新加载 GitHub 片段', 'Reloaded from GitHub'));
+            });
+            if (problem.value) syncError.value = t('重新加载失败，仍保留本页改动。', 'Reload failed. Your changes are still here.');
         }
         function commit(next, message, reset = false) {
-            if (!ready.value || preview.value) return;
-            return run(async () => {
-                revision = await saveCollection(active.value, revision, next);
+            if (!ready.value || preview.value || busy.value) return;
+            function apply() {
                 items.value = next;
                 close();
                 if (reset || category.value && !counts.value.some(([id]) => id === category.value)) filter();
+            }
+            if (active.value) {
+                apply();
+                pending.value++;
+                notify(message + (syncError.value ? t(' · 等待重试', ' · Waiting for retry') : t(' · 已加入同步队列', ' · Queued')));
+                if (!syncError.value) sync();
+                return;
+            }
+            return run(async () => {
+                revision = await saveCollection(null, revision, next);
+                apply();
                 notify(message);
             });
         }
@@ -305,7 +378,7 @@ createApp({
             refresh(true);
             matchMedia('(max-width: 1000px)').addEventListener('change', () => drawer.value = false);
             window.addEventListener('beforeunload', e => {
-                if (dirty() || busy.value && ready.value) { e.preventDefault(); e.returnValue = true; }
+                if (dirty() || pending.value || busy.value && ready.value) { e.preventDefault(); e.returnValue = true; }
             });
             window.addEventListener('keydown', e => {
                 if (e.isComposing) return;
@@ -328,7 +401,8 @@ createApp({
             drawer, query, category, starred, sort, search, main, selected, form, editor, mirror, gutter, confirming,
             favorites, counts, tags, options, results, filter, tagged, toggleTag, load, connect, favorite, open,
             close, cancel, save, remove, copy, backup, syncScroll, indent, language, lines, highlight,
-            badge, size, copied, highlighted, lineNumbers, focusCode, preview, source, hosted, refresh };
+            badge, size, copied, highlighted, lineNumbers, focusCode, preview, source, hosted, refresh,
+            pending, syncError, syncStatus, sync, discardPending };
     }
 }).component('preview-code', {
     props: ['text', 'lang'],

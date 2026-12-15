@@ -74,7 +74,10 @@
                 <div class="toolbar">
                     <h1 class="truncate">{{ query.trim() ? t('搜索结果','Search results') : category ? language(category)[0] : starred ? t('我的收藏','Favorites') : t('全部片段','All snippets') }}</h1>
                     <span class="total" aria-live="polite">{{ results.length }}</span>
-                    <button class="refresh" @click="refresh()" :disabled="busy" :title="t('刷新片段库','Refresh')"><icon name="RefreshCw" :class="{spin:busy}"></icon></button>
+                    <button v-if="pending" class="sync-status" :class="{paused:syncError}" @click="open('settings')" :title="syncStatus" :aria-label="syncStatus">
+                        <icon name="RefreshCw" :class="{spin:!syncError}"></icon><span>{{ syncStatus }}</span>
+                    </button>
+                    <button v-else class="refresh" @click="refresh()" :disabled="busy" :title="t('刷新片段库','Refresh')"><icon name="RefreshCw" :class="{spin:busy}"></icon></button>
                     <label class="sort">
                         <icon name="ArrowUpDown"></icon>
                         <span>{{ sort==='recent'?t('最近更新','Last updated'):sort==='old'?t('最早更新','Oldest first'):t('标题排序','By title') }}</span>
@@ -90,7 +93,13 @@
                         <button @click="list=true" :aria-pressed="list" :title="t('列表视图','List view')"><icon name="List"></icon></button>
                     </div>
                 </div>
-                <div v-if="problem && !panel" class="error" role="alert">{{ problem }}
+                <div v-if="syncError" class="error sync-error" role="alert">
+                    {{ syncError }}
+                    <button @click="sync" :disabled="busy">{{ t('重试同步','Retry sync') }}</button>
+                    <button @click="backup">{{ t('导出备份','Export backup') }}</button>
+                    <button @click="discardPending" :disabled="busy">{{ t('放弃更改并重载','Discard & reload') }}</button>
+                </div>
+                <div v-if="problem && !panel && !pending" class="error" role="alert">{{ problem }}
                     <button @click="refresh()">{{ t('重试','Retry') }}</button>
                     <button @click="open('settings')">{{ t('设置','Settings') }}</button>
                 </div>
@@ -105,10 +114,10 @@
                 <section :class="['cards',{list}]">
                     <article v-for="s in results" :key="s.id" :style="{'--lang':language(s.lang)[1]}">
                         <button class="summary" @click="open('view',s)" :title="s.title">
-                            <span class="badge">{{ badge(s.lang) }}</span>
+                            <span class="badge" :title="language(s.lang)[0]" :aria-label="language(s.lang)[0]">{{ badge(s.lang) }}</span>
                             <span class="heading">
-                                <strong>{{ s.title }}</strong>
-                                <small class="truncate">{{ language(s.lang)[0] }} <b>·</b> {{ lines(s.code) }} {{ t('行','lines') }}</small>
+                                <strong class="truncate">{{ s.title }}</strong>
+                                <small>{{ lines(s.code) }} {{ t('行','lines') }}</small>
                             </span>
                         </button>
                         <button v-if="!preview" class="star" :aria-pressed="!!s.favorite" :title="s.favorite?t('取消收藏','Unfavorite'):t('收藏','Favorite')" @click="favorite(s)" :disabled="busy"><icon name="Star"></icon></button>
@@ -142,22 +151,23 @@
         <form v-if="panel==='settings'" @submit.prevent="connect">
             <p class="mobile"><button type="button" @click="locale=t('en','zh')">{{ t('切换到英文','切换到中文') }}</button></p>
             <strong>{{ source }}</strong>
-            <p>{{ t('本地库与 GitHub 仓库独立保存，切换不会合并或上传现有片段。','Switching libraries never merges or uploads existing snippets.') }}</p>
+            <p v-if="pending">{{ syncError || t('正在后台同步，可继续编辑。同步完成前请勿刷新或关闭页面。','Syncing in the background. Keep the page open until sync finishes.') }}</p>
+            <p v-else>{{ t('本地库与 GitHub 仓库独立保存，切换不会合并或上传现有片段。','Switching libraries never merges or uploads existing snippets.') }}</p>
             <div class="row">
                 <button type="button" :disabled="!ready" @click="backup"><icon name="Download"></icon>{{ t('导出 JSON','Export JSON') }}</button>
-                <button v-if="active" type="button" @click="load(null,true)" :disabled="busy">{{ t('断开连接','Disconnect') }}</button>
+                <button v-if="active" type="button" @click="load(null,true)" :disabled="busy || !!pending">{{ t('断开连接','Disconnect') }}</button>
                 <button v-else-if="hosted" class="switch-library" type="button" @click="load(null,true,!preview)" :disabled="busy">
                     {{ preview ? t('切换到本地库','Use local library') : t('站点只读预览','Preview site library') }}
                 </button>
             </div>
             <hr>
-            <label>{{ t('GitHub 仓库','GitHub repository') }}<input v-model="draft.repo" required placeholder="username/repo" autocapitalize="off" :disabled="busy" spellcheck="false"></label>
+            <label>{{ t('GitHub 仓库','GitHub repository') }}<input v-model="draft.repo" required placeholder="username/repo" autocapitalize="off" :disabled="busy || !!pending" spellcheck="false"></label>
             <label>{{ t('访问令牌','Access token') }}<input type="password" v-model="draft.token" required placeholder="github_pat_…" autocomplete="off" :disabled="busy"></label>
             <label class="check"><input type="checkbox" v-model="draft.remember" :disabled="busy">{{ t('在此浏览器记住令牌（明文存储）','Remember token in this browser (plain text)') }}</label>
             <p>{{ t('保存需要 Contents 读写权限。请勿在公开仓库存放敏感信息。','Saving requires Contents read/write access. Keep secrets out of public repositories.') }}</p>
             <footer>
                 <a href="https://github.com/shalom-lab/Spark" target="_blank" rel="noopener noreferrer">Spark ↗</a>
-                <button class="primary" :disabled="busy">{{ busy?t('连接中…','Connecting…'):t('连接仓库','Connect') }}</button>
+                <button class="primary" :disabled="busy || (!!pending && !syncError)">{{ pending ? (syncError?t('更新令牌并重试','Update token & retry'):syncStatus) : busy?t('连接中…','Connecting…'):t('连接仓库','Connect') }}</button>
             </footer>
         </form>
         <template v-if="panel==='view'">

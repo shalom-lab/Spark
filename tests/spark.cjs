@@ -20,7 +20,7 @@ async function test(browser) {
     const url = 'http://127.0.0.1:' + server.address().port;
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const errors = [], calls = [];
-    let status = 200, file = null, version = 0;
+    let status = 200, file = null, version = 0, hold, lostResponse = false;
     page.setDefaultTimeout(3500);
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', msg => {
@@ -38,10 +38,13 @@ async function test(browser) {
             return route.fulfill({json: {sha: String(version), content: Buffer.from(file).toString('base64')}});
         }
         assert.equal(req.method(), 'PUT');
+        if (hold) await hold;
         const body = req.postDataJSON();
         assert.equal(body.sha, file === null ? undefined : String(version));
         file = Buffer.from(body.content, 'base64').toString();
-        await route.fulfill({json: {content: {sha: String(++version)}}});
+        version++;
+        if (lostResponse) return route.fulfill({status: 500, json: {}});
+        await route.fulfill({json: {content: {sha: String(version)}}});
     });
     const el = selector => page.locator(selector).first();
     const click = selector => el(selector).click();
@@ -51,6 +54,10 @@ async function test(browser) {
         await page.waitForFunction(n => document.querySelectorAll('article').length === n, n);
     }
     async function closed() { await el('dialog').waitFor({state: 'hidden'}); }
+    async function synced() {
+        await el('.sync-status').waitFor({state: 'detached'});
+        assert.match(await text('.toast'), /已同步到 GitHub/);
+    }
     await page.goto(url);
     await cards(JSON.parse(fs.readFileSync('snippets.json', 'utf8')).length);
     assert.equal(await page.locator('.star,.add,.actions button:not(.copy)').count(), 0);
@@ -114,6 +121,8 @@ async function test(browser) {
         const overflow = await page.evaluate(() => [...document.querySelectorAll('body,header,main,article,.toolbar')]
             .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.tagName));
         assert.deepEqual(overflow, [], 'Overflow at ' + width + ': ' + overflow);
+        assert.ok(await el('article').evaluate(e =>
+            e.querySelector('.preview').getBoundingClientRect().top - e.getBoundingClientRect().top <= 48));
     }
     await page.setViewportSize({width: 320, height: 660});
     await click('.summary');
@@ -161,19 +170,76 @@ async function test(browser) {
     await fill('#code', code);
     await click('dialog .primary');
     await closed();
+    await synced();
     assert.equal(JSON.parse(file)[0].code, code);
+    let resume;
+    hold = new Promise(resolve => { resume = resolve; });
+    const puts = () => calls.filter(method => method === 'PUT').length;
+    const before = puts();
+    const started = Date.now();
+    const request = page.waitForRequest(req => req.method() === 'PUT');
+    await click('.star');
+    await request;
+    assert.equal(await el('.star').getAttribute('aria-pressed'), 'true');
+    assert.match(await text('.toast'), /同步队列/);
+    assert.ok(!JSON.parse(file)[0].favorite);
+    const feedback = Date.now() - started;
+    await click('.star');
+    await click('.star');
+    await click('.actions button');
+    await fill('.fields textarea', 'queued');
+    await click('dialog .primary');
+    await closed();
+    assert.equal(await text('.heading strong'), 'queued');
+    assert.match(await text('.sync-status'), /4/);
+    assert.equal(puts(), before + 1);
+    assert.equal(JSON.parse(file)[0].title, '中文');
+    await page.waitForTimeout(1100);
+    hold = null;
+    resume();
+    await synced();
+    assert.equal(puts(), before + 2);
+    assert.equal(JSON.parse(file)[0].favorite, true);
+    assert.equal(JSON.parse(file)[0].title, 'queued');
+    console.log('PASS feedback before response (' + feedback + 'ms), 4 actions in 2 sequential PUTs and completion toast');
+    lostResponse = true;
+    await click('.star');
+    await el('.sync-error').waitFor();
+    assert.equal(JSON.parse(file)[0].favorite, false);
+    lostResponse = false;
+    await click('.sync-error button');
+    await synced();
+    assert.equal(puts(), before + 3);
+    console.log('PASS lost response verified without duplicate write');
     await click('.actions button');
     await fill('.fields textarea', 'draft');
     status = 409;
     await click('dialog .primary');
-    await el('dialog .error').waitFor();
-    assert.match(await text('dialog .error'), /别处/);
-    assert.equal(await el('.fields textarea').inputValue(), 'draft');
-    assert.equal(JSON.parse(file)[0].title, '中文');
-    status = 200;
-    await click('dialog .primary');
     await closed();
+    await el('.sync-error').waitFor();
+    assert.match(await text('.sync-error'), /远端/);
+    assert.equal(await text('.heading strong'), 'draft');
+    assert.equal(JSON.parse(file)[0].title, 'queued');
+    status = 200;
+    await click('.sync-error button');
+    await synced();
     assert.equal(JSON.parse(file)[0].title, 'draft');
+    status = 409;
+    await click('.star');
+    await el('.sync-error').waitFor();
+    const writes = puts();
+    file = JSON.stringify([{...JSON.parse(file)[0], title: 'remote change'}]);
+    version++;
+    status = 200;
+    await click('.sync-error button');
+    await el('.sync-error').waitFor();
+    assert.equal(puts(), writes);
+    assert.equal(await text('.heading strong'), 'draft');
+    page.once('dialog', d => d.accept());
+    await click('.sync-error button:last-child');
+    await el('.refresh:not(:disabled)').waitFor();
+    assert.equal(await text('.heading strong'), 'remote change');
+    console.log('PASS divergent remote revision not overwritten, explicit reload');
     await click('.source');
     await fill('input[placeholder="username/repo"]', 'other/repo');
     await page.keyboard.press('Escape');
