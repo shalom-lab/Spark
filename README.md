@@ -1,119 +1,36 @@
-<div align="center">
+# Spark · 代码片段库
 
-<img src="logo.svg" alt="Spark Logo" width="100" height="100">
+双击 `index.html` 即可试用。也可以在项目根目录运行 `python -m http.server 8000 --bind 127.0.0.1`，然后打开 [本地页面](http://127.0.0.1:8000/)。运行无需构建或访问 CDN。
 
+## 使用
 
-**灵光一瞬(Spark) · 优雅的代码片段管理工具**
+- 点击标题或预览查看全文。卡片右下角的铅笔直接编辑，复制按钮复制完整代码。删除入口在详情中。
+- 搜索标题、语言、代码和标签。输入 `#标签` 或点击标签进行精确匹配。支持按语言和收藏筛选、按更新时间或标题排序。
+- 切换网格与紧凑列表。详情和编辑窗口可以把代码字号调到 12–22 像素，点击数字恢复默认值。浏览器记住字号、主题、界面语言和视图。
+- 按 `/` 或 `Ctrl/⌘ + K` 搜索，编辑代码时按 `Tab` 缩进，按 `Ctrl/⌘ + Enter` 保存。按 `Esc` 关闭弹窗，有未保存的编辑时会先询问。
 
-[![Vue 3](https://img.shields.io/badge/Vue-3-4FC08D?logo=vue.js&logoColor=white)](https://vuejs.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind-CSS-38B2AC?logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
-[![GitHub](https://img.shields.io/badge/GitHub-Sync-181717?logo=github&logoColor=white)](https://github.com)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+## 存储与备份
 
-[📖 使用文档](#-快速开始) · [🐛 问题反馈](https://github.com/shalom-lab/Spark/issues) · [⭐ Star](https://github.com/shalom-lab/Spark)
+首次使用本地库会显示 9 条可编辑示例。数据保存在当前浏览器的 localStorage 中，清除网站数据会删除本地库。直接打开文件、本地服务器和线上站点使用不同的存储空间。请定期在设置中导出 JSON。导出仅包含当前库的片段。
 
-</div>
+### 连接 GitHub
 
----
+1. 在 [GitHub 设置](https://github.com/settings/tokens?type=beta) 中为目标仓库创建 Fine-grained Token，保存片段需要 Contents 读写权限。
+2. 打开 Spark 设置，填写 `用户名/仓库名` 和令牌，点击“连接仓库”。默认只在本次页面中使用令牌。勾选记住后会在浏览器中明文保存，仅在可信设备和站点上使用。旧版已保存的配置仍可读取。
+3. 连接只读取仓库默认分支中的 `snippets.json`。文件不存在时显示空库，首次保存才创建。连接成功只表示可以读取，写权限以实际提交为准。当前同步支持最大 1 MiB 的 JSON 文件。
+4. 新建、编辑、收藏和删除会提交到当前仓库。遇到版本冲突时请复制草稿，再刷新片段库并重新编辑。断开连接会移除保存的凭据并返回本地库。
 
-## 🚀 快速开始
+本地库和 GitHub 库相互独立，切换时不会合并。公开仓库及公开站点中的文件可能被任何人读取，请勿放入密钥和私人片段。
 
-### 1️⃣ Fork 仓库
+## 部署和测试
 
-Fork 本项目到你的 GitHub 账号，数据将存储在 `snippets.json` 文件中。
+可沿用 GitHub Pages 的分支根目录部署。请一起发布 `index.html`、`styles.css`、`app.js`、`storage.js`、`examples.js`、`logo.svg` 和 `vendor/`。站点与数据仓库可分开使用。发布前检查根目录的 `snippets.json` 是否适合公开。
 
-### 2️⃣ 部署到 GitHub Pages
+`vendor/` 包含 Vue 3.5.30、highlight.js 11.11.1、Lucide 图标子集及对应许可证。
 
-1. 进入你 Fork 的仓库
-2. 点击 **Settings** → **Pages**
-3. 在 **Source** 中选择 **Deploy from a branch**
-4. 选择分支：**master**（或 **main**）
-5. 选择文件夹：**/ (root)**
-6. 点击 **Save**
-7. 等待几分钟后，访问 `https://你的用户名.github.io/Spark` 即可
+本机已安装 Node.js 和 Chrome 时，可用以下命令运行浏览器回归测试。测试使用临时本地服务器和模拟 GitHub 接口，不提交真实数据。
 
-### 3️⃣ 使用方法
-
-1. 打开部署后的页面
-2. 点击 **设置**（右上角齿轮图标）
-3. 输入 **GitHub Token** 和 **仓库路径**
-4. 点击 **同步并保存配置**
-
-<details>
-<summary><b>📝 获取 Fine-grained Token（点击展开）</b></summary>
-
-1. 前往 [GitHub Settings > Fine-grained tokens](https://github.com/settings/tokens?type=beta)
-2. 创建新 Token，选择你 Fork 的仓库
-3. 权限设置：仅需 `Contents: Read and write` 权限
-4. 格式：`github_pat_xxxxxx`
-
-✅ **优势**：仅对指定仓库有效，权限更精细，更安全
-
-</details>
-
-**仓库格式：** `你的用户名/Spark`
-
-### 4️⃣ 开始使用
-
-添加代码片段，自动同步到 GitHub 的 `snippets.json` 文件 ✨
-
----
-
-## 📸 核心功能
-
-| 功能 | 说明 |
-|:---:|:---|
-| 📝 **代码片段管理** | 添加、编辑、删除、复制代码片段 |
-| 🔍 **智能搜索** | 输入 `#标签名` 精确匹配标签，或输入关键词搜索标题/代码内容 |
-| 🎨 **语言筛选** | 按 JavaScript、Python、R、SQL 等筛选 |
-| 🏷️ **标签切换** | 点击标签切换筛选状态 |
-| 🔖 **配置备份** | 生成书签链接，跨设备同步配置 |
-
----
-
-## 🎨 自定义
-
-### 添加新语言
-
-编辑 `app.js` 中的 `LANGUAGE_CONFIG`：
-
-```javascript
-{
-    value: 'NEW_LANG',                    // 语言代码（大写，用于存储）
-    label: 'New Language',                // 显示名称（下拉菜单和标签中显示）
-    tagStyle: 'text-[#color] border border-[#color]/20',  // 标签样式（Tailwind CSS 类）
-    colorDot: 'bg-[#color]',              // 颜色点样式（语言选择器中使用）
-    hljsAlias: 'language-alias'           // highlight.js 的语言别名（用于代码高亮）
-}
+```sh
+npm install --no-save --package-lock=false playwright
+node tests/spark.cjs
 ```
-
----
-
-## 📁 项目结构
-
-```
-Spark/
-├── index.html      # 主页面
-├── app.js          # 应用逻辑
-├── styles.css      # 样式文件
-└── snippets.json   # 数据文件（GitHub 同步存储）
-```
-
-> 💡 **数据存储**：所有代码片段数据都存储在 GitHub 仓库的 `snippets.json` 文件中，通过 GitHub API 自动同步。
-
----
-## 🔒 数据安全
-
-- ✅ Token 存储在本地 localStorage
-- ✅ 数据同步到 GitHub 私有仓库
-- ✅ 支持 JSON 导出备份
-
----
-
-<div align="center">
-
-### Made with ❤️ by [shalom-lab](https://github.com/shalom-lab)
-
-**[⬆ 返回顶部](#-spark)**
-
-</div>

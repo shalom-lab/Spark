@@ -1,666 +1,337 @@
-const { createApp, ref, computed, reactive, onMounted, watch, nextTick } = Vue;
+const { createApp, computed, ref, shallowRef, nextTick, watch, onMounted } = Vue;
 
-// ==================== 语言配置 ====================
-// 支持的语言列表和配色设置（方便后续修改）
-const LANGUAGE_CONFIG = [
-    {
-        value: 'JS',
-        label: 'JavaScript',
-        tagStyle: 'text-[#f7df1e] border border-[#f7df1e]/20',
-        colorDot: 'bg-[#f7df1e]',
-        hljsAlias: 'javascript'
-    },
-    {
-        value: 'R',
-        label: 'R',
-        tagStyle: 'text-[#276bba] border border-[#276bba]/20',
-        colorDot: 'bg-[#276bba]',
-        hljsAlias: 'r'
-    },
-    {
-        value: 'PYTHON',
-        label: 'Python',
-        tagStyle: 'text-[#3776ab] border border-[#3776ab]/20',
-        colorDot: 'bg-[#3776ab]',
-        hljsAlias: 'python'
-    },
-    {
-        value: 'YAML',
-        label: 'YAML',
-        tagStyle: 'text-[#cb171e] border border-[#cb171e]/20',
-        colorDot: 'bg-[#cb171e]',
-        hljsAlias: 'yaml'
-    },
-    {
-        value: 'SQL',
-        label: 'SQL',
-        tagStyle: 'text-[#336791] border border-[#336791]/20',
-        colorDot: 'bg-[#336791]',
-        hljsAlias: 'sql'
-    },
-    {
-        value: 'MD',
-        label: 'Markdown',
-        tagStyle: 'text-gray-400 border border-gray-400/20',
-        colorDot: 'bg-gray-400',
-        hljsAlias: 'markdown'
-    },
-    {
-        value: 'TEXT',
-        label: 'Plain Text',
-        tagStyle: 'text-gray-400 border border-gray-400/20',
-        colorDot: 'bg-gray-400',
-        hljsAlias: 'plaintext'
-    },
-    {
-        value: 'BASH',
-        label: 'Bash',
-        tagStyle: 'text-[#89e051] border border-[#89e051]/20',
-        colorDot: 'bg-[#89e051]',
-        hljsAlias: 'bash'
-    },
-    {
-        value: 'HTML',
-        label: 'HTML',
-        tagStyle: 'text-[#e34c26] border border-[#e34c26]/20',
-        colorDot: 'bg-[#e34c26]',
-        hljsAlias: 'xml'
-    },
-    {
-        value: 'CSS',
-        label: 'CSS',
-        tagStyle: 'text-[#264de4] border border-[#264de4]/20',
-        colorDot: 'bg-[#264de4]',
-        hljsAlias: 'css'
-    },
-    {
-        value: 'TS',
-        label: 'TypeScript',
-        tagStyle: 'text-[#3178c6] border border-[#3178c6]/20',
-        colorDot: 'bg-[#3178c6]',
-        hljsAlias: 'typescript'
+const languages = new Map([
+    ['JS', ['JavaScript', '#f6d54d', 'javascript']],
+    ['PYTHON', ['Python', '#65adfa', 'python']],
+    ['CSS', ['CSS', '#f28db8', 'css']],
+    ['SQL', ['SQL', '#ffac66', 'sql']],
+    ['TS', ['TypeScript', '#48c9dc', 'typescript']],
+    ['BASH', ['Bash', '#8fd982', 'bash']],
+    ['R', ['R', '#70a7e8', 'r']],
+    ['HTML', ['HTML', '#ff8464', 'xml']],
+    ['YAML', ['YAML', '#fa7979', 'yaml']],
+    ['MD', ['Markdown', '#86c5cf', 'markdown']],
+    ['JSON', ['JSON', '#d7c674', 'json']],
+    ['TEXT', ['Plain Text', '#a5acb8', 'plaintext']]
+]);
+const language = id => languages.get(id.toUpperCase()) || [id, '#a5acb8', 'plaintext'];
+const lines = text => text.split(/\r\n?|\n/).length;
+const numbers = n => Array.from({length: n}, (_, i) => i + 1).join('\n');
+const badges = new Map(Object.entries({ PYTHON: 'Py', BASH: '>_', CSS: '#', HTML: '<>', TEXT: 'T' }));
+const badge = id => badges.get(id.toUpperCase()) || id.slice(0, 3);
+function highlight(text, lang) {
+    if (window.hljs && text.length <= 50000) {
+        try { return hljs.highlight(text, { language: language(lang)[2] }).value; }
+        catch { /* Fall back to escaped text for unsupported languages. */ }
     }
-];
+    return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
 
-// 语言字典
-const I18N_DATA = {
-    zh: {
-        searchPlaceholder: "检索灵感火花或关键词...",
-        newSnip: "新增片段",
-        filter: "按类型筛选",
-        allSpark: "全部灵感",
-        keywords: "关键词云",
-        connectRepo: "连接你的仓库",
-        connectRepoHint: "在设置中填写 GitHub 令牌以开启同步。",
-        configHint: "请先配置 GitHub Token 和仓库地址",
-        goToConfig: "去配置",
-        configureNow: "立即配置",
-        copyInsight: "复制灵感",
-        themeToggle: "切换深浅色主题",
-        settingsTitle: "系统设置",
-        settingsSubtitle: "配置中心与本地加密",
-        githubToken: "GitHub 令牌",
-        repoPath: "仓库路径",
-        masterPassword: "主密码 (可选，用于加密Token)",
-        masterPasswordPlaceholder: "可选：填写后Token将被加密存储",
-        saveBtn: "保存配置",
-        exportDB: "导出数据库",
-        exportDBDesc: "将所有灵感导出为物理 JSON 文件。",
-        downloadJSON: "下载备份",
-        logoutBtn: "销毁本地缓存并登出",
-        catchSpark: "捕捉灵感",
-        refineSpark: "提炼片段",
-        fieldTitle: "标题",
-        titlePlaceholder: "给片段起个名字...",
-        fieldType: "类型",
-        fieldBody: "正文内容",
-        bodyPlaceholder: "在此粘贴代码或深度见解...",
-        fieldTags: "标签 (空格分隔)",
-        discard: "放弃",
-        pushing: "推送中...",
-        captureAction: "捕捉此 Spark",
-        syncSuccess: "核心同步成功",
-        authFailed: "同步失败：Token 无效",
-        captured: "灵感已捕获至云端",
-        decryptionFailed: "解密失败：主密码错误",
-        fieldsIncomplete: "内容缺失",
-        copied: "灵感已复制",
-        confirmDelete: "确认删除",
-        confirmDeleteDesc: "此操作将从 GitHub 永久移除该片段，无法恢复。",
-        confirm: "确认删除",
-        cancel: "取消",
-        configSaved: "配置保存成功",
-        configIncomplete: "请填写完整的 Token 和仓库地址",
-        invalidRepoFormat: "仓库地址格式不正确，应为：用户名/仓库名",
-        invalidToken: "Token 无效或已过期",
-        repoNotFound: "仓库不存在或无权访问",
-        repoCheckFailed: "仓库验证失败",
-        noReadPermission: "Token 没有读取权限",
-        noWritePermission: "Token 没有写入权限，需要 Contents: Read and write 权限",
-        readTestFailed: "读取权限验证失败",
-        writeTestFailed: "写入权限验证失败",
-        validationError: "配置验证失败，请检查网络连接"
-    },
-    en: {
-        searchPlaceholder: "Search insights or keywords...",
-        newSnip: "NEW SNIP",
-        filter: "Filter",
-        allSpark: "All Spark",
-        keywords: "Tags Cloud",
-        connectRepo: "Connect Your Repo",
-        connectRepoHint: "Set your GitHub token in the settings to start syncing.",
-        configHint: "Please configure GitHub Token and Repository first",
-        goToConfig: "Go to Config",
-        configureNow: "CONFIGURE NOW",
-        copyInsight: "COPY INSIGHT",
-        themeToggle: "Toggle Theme",
-        settingsTitle: "System Settings",
-        settingsSubtitle: "Config & Local Encryption",
-        githubToken: "GitHub Token",
-        repoPath: "Repository Path",
-        masterPassword: "Master Password (Optional)",
-        masterPasswordPlaceholder: "Optional: Encrypt token when provided",
-        saveBtn: "Save Configuration",
-        exportDB: "Export DB",
-        exportDBDesc: "Download collection as a portable JSON file.",
-        downloadJSON: "Download JSON",
-        logoutBtn: "Purge local cache and Logout",
-        catchSpark: "Catch a Spark",
-        refineSpark: "Refine Spark",
-        fieldTitle: "Title",
-        titlePlaceholder: "Snippet name...",
-        fieldType: "Type",
-        fieldBody: "Insight Body",
-        bodyPlaceholder: "Paste code or insight here...",
-        fieldTags: "Tags (Space separated)",
-        discard: "Discard",
-        pushing: "PUSHING...",
-        captureAction: "CAPTURE SPARK",
-        syncSuccess: "SYNC SUCCESSFUL",
-        authFailed: "AUTH FAILED: INVALID TOKEN",
-        captured: "CAPTURED TO CLOUD",
-        decryptionFailed: "DECRYPTION FAILED",
-        fieldsIncomplete: "FIELDS INCOMPLETE",
-        copied: "COPIED TO CLIPBOARD",
-        configSaved: "Configuration Saved",
-        configIncomplete: "Please fill in Token and Repository",
-        invalidRepoFormat: "Invalid repository format, should be: username/repo",
-        invalidToken: "Invalid or expired token",
-        repoNotFound: "Repository not found or no access",
-        repoCheckFailed: "Repository validation failed",
-        noReadPermission: "Token has no read permission",
-        noWritePermission: "Token has no write permission, requires Contents: Read and write",
-        readTestFailed: "Read permission test failed",
-        writeTestFailed: "Write permission test failed",
-        validationError: "Configuration validation failed, check network connection",
-        confirmDelete: "Confirm Delete",
-        confirmDeleteDesc: "This will permanently remove this snippet from GitHub. This action cannot be undone.",
-        confirm: "Confirm Delete",
-        cancel: "Cancel",
-        configSaved: "Configuration Saved",
-        configIncomplete: "Please fill in Token and Repository",
-        invalidRepoFormat: "Invalid repository format, should be: username/repo",
-        invalidToken: "Invalid or expired token",
-        repoNotFound: "Repository not found or no access",
-        repoCheckFailed: "Repository validation failed",
-        noReadPermission: "Token has no read permission",
-        noWritePermission: "Token has no write permission, requires Contents: Read and write",
-        readTestFailed: "Read permission test failed",
-        writeTestFailed: "Write permission test failed",
-        validationError: "Configuration validation failed, check network connection"
-    }
-};
-
-// 应用主题到 HTML 元素
-const applyTheme = (mode) => {
-    const html = document.documentElement;
-    if (mode === 'dark') {
-        html.classList.add('dark');
-        html.classList.remove('light');
-    } else {
-        html.classList.remove('dark');
-        html.classList.add('light');
-    }
+const errors = {
+    auth: ['令牌无效或已过期，请在设置中更新。', 'Update your expired or invalid token in settings.'],
+    denied: ['请求被拒绝，请检查仓库权限或 API 用量。', 'Access denied. Check permissions and API usage.'],
+    limit: ['请求过于频繁，请稍后重试。', 'Rate limit reached. Try again later.'],
+    missing: ['找不到仓库，请检查路径和访问权限。', 'Repository unavailable. Check path and permissions.'],
+    network: ['连接失败，请检查网络并刷新确认最新状态。', 'Connection failed. Check your network and refresh.'],
+    badRepo: ['请填写令牌和有效的仓库路径（用户名/仓库名）。', 'Enter a token and a valid owner/repository.'],
+    invalid: ['片段文件格式错误，已停止写入，请检查 JSON 和重复 ID。', 'Invalid collection. Check JSON and duplicate IDs.'],
+    conflict: ['数据已在别处更改。请先复制未保存的内容，再关闭窗口并刷新。', 'Collection changed. Copy your draft before closing and refreshing.'],
+    rejected: ['提交被拒绝，请检查分支限制或刷新后重试。', 'Write rejected. Check branch rules or refresh.'],
+    size: ['当前同步模式支持最大 1 MiB 的 JSON 文件。', 'This sync mode supports JSON files up to 1 MiB.'],
+    storage: ['浏览器存储不可用或空间不足，请检查设置并备份数据。', 'Browser storage unavailable or full. Check settings and back up your data.']
 };
 
 createApp({
     setup() {
-        const currentLang = ref(localStorage.getItem('spark_lang') || 'zh');
-        const themeMode = ref(localStorage.getItem('spark_theme') || 'dark');
-        const currentView = ref('list');
-        const snippets = ref([]);
-        const loading = ref(false);
-        const syncing = ref(false);
-        const searchQuery = ref('');
-        const selectedLang = ref('');
-        const toasts = ref([]);
-        const sha = ref('');
-        const confirmModal = reactive({ show: false, id: null });
-
-        const config = reactive({
-            token: localStorage.getItem('spark_token') || '',
-            repo: localStorage.getItem('spark_repo') || '',
-            path: 'snippets.json'
+        const locale = ref(readSetting('spark_lang') === 'en' ? 'en' : 'zh');
+        const light = ref(readSetting('spark_theme') === 'light');
+        const list = ref(readSetting('spark_layout') === 'list');
+        const size = ref(Number(readSetting('spark_size')) || 14);
+        if (size.value < 12 || size.value > 22) size.value = 14;
+        const copied = ref(null);
+        const t = (zh, en) => locale.value === 'zh' ? zh : en;
+        const toast = ref('');
+        let timeout;
+        function notify(text) {
+            clearTimeout(timeout);
+            toast.value = text;
+            timeout = setTimeout(() => { toast.value = ''; copied.value = null; }, 2600);
+        }
+        function preference(key, value) {
+            try { localStorage.setItem(key, value); } catch { notify(t(...errors.storage)); }
+        }
+        watch(locale, () => {
+            document.documentElement.lang = t('zh-CN', 'en');
+            document.title = t('Spark · 代码片段库', 'Spark · Snippets');
+        }, { immediate: true });
+        watch(locale, value => preference('spark_lang', value));
+        watch(light, value => {
+            document.documentElement.classList.toggle('light', value);
+            preference('spark_theme', value ? 'light' : 'dark');
+        });
+        watch(list, value => preference('spark_layout', value ? 'list' : 'grid'));
+        watch(size, value => {
+            preference('spark_size', value);
+            nextTick(syncScroll);
         });
 
-        // 翻译函数
-        const t = (key) => I18N_DATA[currentLang.value][key] || key;
+        const items = shallowRef([]);
+        const active = shallowRef(connection());
+        const draft = ref({});
+        const ready = ref(false);
+        const busy = ref(false);
+        const problem = ref('');
+        const dialog = ref(null);
+        const panel = ref('');
+        const drawer = ref(false);
+        const query = ref('');
+        const category = ref('');
+        const starred = ref(false);
+        const sort = ref('recent');
+        const search = ref(null);
+        const main = ref(null);
+        const selected = shallowRef(null);
+        const form = ref({});
+        const editor = ref(null);
+        const mirror = ref(null);
+        const gutter = ref(null);
+        const confirming = ref(false);
+        const highlighted = computed(() => highlight(form.value.code || '', form.value.lang || 'TEXT'));
+        const lineNumbers = computed(() => numbers(lines(form.value.code || '')));
+        let revision, original, previousError;
 
-        const toggleLang = () => {
-            currentLang.value = currentLang.value === 'zh' ? 'en' : 'zh';
-            localStorage.setItem('spark_lang', currentLang.value);
-        };
-
-        const toggleTheme = () => {
-            const newMode = themeMode.value === 'dark' ? 'light' : 'dark';
-            themeMode.value = newMode;
-            localStorage.setItem('spark_theme', newMode);
-            // watch 会自动调用 applyTheme 和 updateHighlightTheme
-        };
-
-        // 更新 highlight.js 主题样式
-        const updateHighlightTheme = (mode) => {
-            const lightTheme = document.getElementById('hljs-light-theme');
-            const darkTheme = document.getElementById('hljs-dark-theme');
-            if (lightTheme && darkTheme) {
-                if (mode === 'dark') {
-                    lightTheme.setAttribute('media', 'none');
-                    darkTheme.setAttribute('media', 'all');
-                } else {
-                    lightTheme.setAttribute('media', 'all');
-                    darkTheme.setAttribute('media', 'none');
-                }
-            }
-        };
-
-        // 监听主题变化（自动同步到 DOM）
-        watch(themeMode, (newMode) => {
-            applyTheme(newMode);
-            updateHighlightTheme(newMode);
-        }, { immediate: false });
-
-        const resetView = () => {
-            currentView.value = 'list';
-            searchQuery.value = '';
-            selectedLang.value = '';
-        };
-
-        const toggleTag = (tag) => {
-            if (searchQuery.value.toLowerCase() === tag.toLowerCase()) {
-                searchQuery.value = '';
-            } else {
-                searchQuery.value = tag;
-            }
-        };
-
-        // 为关键词生成稳定的浅色背景色
-        const getTagColor = (tag) => {
-            // 浅色背景色数组（pastel colors）
-            const colors = [
-                'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-700',
-                'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-700',
-                'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-700',
-                'bg-pink-100 dark:bg-pink-900/30 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-700',
-                'bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-700',
-                'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-700',
-                'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-700',
-                'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 border-green-200 dark:border-green-700',
-                'bg-teal-100 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-700',
-                'bg-cyan-100 dark:bg-cyan-900/30 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-700'
-            ];
-            // 基于tag字符串生成稳定的hash值
-            let hash = 0;
-            for (let i = 0; i < tag.length; i++) {
-                hash = tag.charCodeAt(i) + ((hash << 5) - hash);
-            }
-            const index = Math.abs(hash) % colors.length;
-            return colors[index];
-        };
-
-        const modal = reactive({ show: false, mode: 'add', currentId: null });
-        const form = reactive({ title: '', lang: 'JS', code: '', tagsInput: '' });
-        const langDropdownOpen = ref(false);
-
-        // 从配置生成语言选项
-        const langOptions = LANGUAGE_CONFIG.map(lang => ({
-            value: lang.value,
-            label: lang.label
-        }));
-
-        const getLangLabel = (value) => {
-            const config = LANGUAGE_CONFIG.find(lang => lang.value === value);
-            return config ? config.label : value;
-        };
-
-        const isReady = computed(() => !!(config.token && config.repo));
-        const isConnected = computed(() => !!(config.token && config.repo));
-
-        const langStats = computed(() => {
-            const stats = {};
-            snippets.value.forEach(s => { stats[s.lang] = (stats[s.lang] || 0) + 1; });
-            return stats;
+        const favorites = computed(() => items.value.filter(s => s.favorite).length);
+        const counts = computed(() => {
+            const stats = new Map();
+            for (const s of items.value) stats.set(s.lang, (stats.get(s.lang) || 0) + 1);
+            return [...stats].sort((a, b) => b[1] - a[1]);
         });
-
-        const allTags = computed(() => {
-            const tags = new Set();
-            snippets.value.forEach(s => {
-                if (s.tags) s.tags.forEach(tag => tags.add(tag));
+        const tags = computed(() => {
+            const unique = new Map();
+            for (const item of items.value) {
+                for (const tag of item.tags || []) if (tag) unique.set(tag.toLowerCase(), tag);
+            }
+            return [...unique.values()];
+        });
+        const options = computed(() => [...new Set([...languages.keys(), ...counts.value.map(([id]) => id)])]);
+        const results = computed(() => {
+            const q = query.value.trim().toLowerCase();
+            const matches = items.value.filter(s => {
+                if (category.value && s.lang !== category.value || starred.value && !s.favorite) return false;
+                if (!q) return true;
+                if (q.startsWith('#')) return s.tags?.some(tag => tag.toLowerCase() === q.slice(1));
+                return [s.title, language(s.lang)[0], ...(s.tags || []), s.code].some(v => v.toLowerCase().includes(q));
             });
-            return Array.from(tags).sort();
+            if (sort.value === 'title') return matches.sort((a, b) => a.title.localeCompare(b.title, locale.value));
+            const time = s => Number(s.updatedAt || s.createdAt) || 0;
+            return matches.sort((a, b) => sort.value === 'recent' ? time(b) - time(a) : time(a) - time(b));
         });
+        watch([query, category, starred, sort, list], () => main.value?.scrollTo(0, 0));
+        function filter(lang = '', stars = false) {
+            category.value = lang;
+            starred.value = stars;
+            if (!lang && !stars) query.value = '';
+            drawer.value = false;
+            main.value?.scrollTo(0, 0);
+        }
+        const tagged = tag => query.value.trim().toLowerCase() === '#' + tag.toLowerCase();
+        function toggleTag(tag) {
+            query.value = tagged(tag) ? '' : '#' + tag;
+            drawer.value = false;
+        }
 
-        const filteredSnippets = computed(() => {
-            return snippets.value.filter(s => {
-                const q = searchQuery.value.toLowerCase();
-                const matchSearch = q.startsWith('#')
-                    ? (s.tags && s.tags.some(t => t.toLowerCase() === q.slice(1)))
-                    : (s.title.toLowerCase().includes(q) || s.code.toLowerCase().includes(q) || (s.tags && s.tags.some(t => t.toLowerCase().includes(q))));
-
-                const matchLang = !selectedLang.value || s.lang === selectedLang.value;
-                return matchSearch && matchLang;
-            }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        });
-
-        const notify = (msgKey, type = 'success') => {
-            const id = Date.now();
-            toasts.value.push({ id, msg: t(msgKey), type });
-            setTimeout(() => toasts.value = toasts.value.filter(t => t.id !== id), 3500);
-        };
-
-        const toggleSettings = () => { currentView.value = currentView.value === 'list' ? 'settings' : 'list'; };
-
-        const fetchData = async () => {
-            if (!isConnected.value) return;
-            loading.value = true;
-            try {
-                const res = await fetch(`https://api.github.com/repos/${config.repo}/contents/${config.path}`, {
-                    headers: { 'Authorization': `token ${config.token}`, 'Accept': 'application/vnd.github.v3+json' }
-                });
-                if (!res.ok) throw new Error('Sync Failed');
-                const data = await res.json();
-                sha.value = data.sha;
-                const decoded = decodeURIComponent(escape(atob(data.content.replace(/\s/g, ''))));
-                snippets.value = JSON.parse(decoded);
-                currentView.value = 'list';
-            } catch (e) { notify('authFailed', 'error'); currentView.value = 'settings'; }
-            finally { loading.value = false; }
-        };
-
-        const updateRemote = async (newData) => {
-            syncing.value = true;
-            try {
-                const contentStr = JSON.stringify(newData, null, 2);
-                const base64 = btoa(unescape(encodeURIComponent(contentStr)));
-                const res = await fetch(`https://api.github.com/repos/${config.repo}/contents/${config.path}`, {
-                    method: 'PUT',
-                    headers: { 'Authorization': `token ${config.token}`, 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: `Spark Update: ${new Date().toLocaleString()}`, content: base64, sha: sha.value })
-                });
-                if (!res.ok) throw new Error('Push Failed');
-                const result = await res.json();
-                sha.value = result.content.sha;
-                snippets.value = newData;
-                notify('captured');
-                return true;
-            } catch (e) { notify('authFailed', 'error'); return false; }
-            finally { syncing.value = false; }
-        };
-
-        const validateConfig = async () => {
-            if (!config.token || !config.repo) {
-                notify('configIncomplete', 'error');
-                return false;
+        async function run(task) {
+            if (busy.value) return;
+            busy.value = true;
+            copied.value = null;
+            problem.value = '';
+            toast.value = '';
+            try { await task(); }
+            catch (err) {
+                const fallback = err instanceof SyntaxError || err.name === 'InvalidCharacterError' ? 'invalid'
+                    : ['QuotaExceededError', 'SecurityError'].includes(err.name) ? 'storage' : 'network';
+                problem.value = t(...(errors[err.message] || errors[fallback]));
+                nextTick(() => document.querySelector('[role=alert]')?.scrollIntoView({ block: 'nearest' }));
+            } finally { busy.value = false; }
+        }
+        function load(config, switching = false, initial = false) {
+            return run(async () => {
+                const data = await loadCollection(config);
+                if (switching) {
+                    remember(config && draft.value.remember ? config : null);
+                    active.value = config;
+                    filter();
+                    close();
+                }
+                revision = data.revision;
+                items.value = data.items;
+                ready.value = true;
+                if (!initial) notify(t('片段库已加载', 'Library loaded'));
+            });
+        }
+        function connect() {
+            load({ repo: draft.value.repo.trim(), token: draft.value.token.trim() }, true);
+        }
+        function commit(next, message, reset = false) {
+            if (!ready.value) return;
+            return run(async () => {
+                revision = await saveCollection(active.value, revision, next);
+                items.value = next;
+                close();
+                if (reset || category.value && !counts.value.some(([id]) => id === category.value)) filter();
+                notify(message);
+            });
+        }
+        function favorite(s) {
+            commit(items.value.map(item => item === s ? { ...s, favorite: !s.favorite } : item),
+                s.favorite ? t('已取消收藏', 'Removed from favorites') : t('已收藏', 'Added to favorites'));
+        }
+        function open(mode, item = null) {
+            if (busy.value) return;
+            if (!panel.value) previousError = problem.value;
+            drawer.value = false;
+            problem.value = '';
+            toast.value = '';
+            panel.value = mode;
+            selected.value = item;
+            if (mode === 'settings') {
+                draft.value = { repo: '', token: '', ...active.value, remember: !!connection() };
+            } else if (mode === 'edit') {
+                form.value = { title: item?.title || '', lang: item?.lang || category.value || 'JS',
+                    code: item?.code || '', tags: item?.tags?.join(' ') || '' };
+                original = JSON.stringify(form.value);
             }
-
-            // 验证仓库格式
-            if (!/^[\w\-\.]+\/[\w\-\.]+$/.test(config.repo)) {
-                notify('invalidRepoFormat', 'error');
-                return false;
+            nextTick(() => {
+                if (!dialog.value.open) dialog.value.showModal();
+                dialog.value.scrollTop = 0;
+                dialog.value.querySelector('[autofocus]')?.focus();
+            });
+        }
+        function close() {
+            dialog.value.close();
+            panel.value = '';
+            selected.value = null;
+            draft.value = {};
+            form.value = {};
+            confirming.value = false;
+            problem.value = ready.value || busy.value ? '' : previousError;
+        }
+        const dirty = () => panel.value === 'edit' && JSON.stringify(form.value) !== original;
+        function cancel() {
+            if (busy.value) return;
+            if (confirming.value) confirming.value = false;
+            else if (dirty()) {
+                confirming.value = true;
+                nextTick(() => dialog.value.querySelector('footer button')?.focus());
             }
-
-            try {
-                // 1. 验证仓库是否存在以及 token 是否有效
-                const repoRes = await fetch(`https://api.github.com/repos/${config.repo}`, {
-                    headers: { 
-                        'Authorization': `token ${config.token}`, 
-                        'Accept': 'application/vnd.github.v3+json' 
-                    }
-                });
-
-                if (repoRes.status === 401) {
-                    notify('invalidToken', 'error');
-                    return false;
-                }
-
-                if (repoRes.status === 404) {
-                    notify('repoNotFound', 'error');
-                    return false;
-                }
-
-                if (!repoRes.ok) {
-                    notify('repoCheckFailed', 'error');
-                    return false;
-                }
-
-                const repoData = await repoRes.json();
-                
-                // 2. 检查权限（如果有 permissions 字段）
-                if (repoData.permissions) {
-                    if (!repoData.permissions.push) {
-                        notify('noWritePermission', 'error');
-                        return false;
-                    }
-                }
-
-                // 3. 尝试读取文件（验证 read 权限）
-                const contentRes = await fetch(`https://api.github.com/repos/${config.repo}/contents/${config.path}`, {
-                    headers: { 
-                        'Authorization': `token ${config.token}`, 
-                        'Accept': 'application/vnd.github.v3+json' 
-                    }
-                });
-
-                // 404 表示文件不存在，这是正常的，可以继续
-                if (contentRes.status === 404) {
-                    // 文件不存在，尝试创建一个测试文件来验证写入权限
-                    const testContent = btoa(unescape(encodeURIComponent('[]')));
-                    const testRes = await fetch(`https://api.github.com/repos/${config.repo}/contents/${config.path}`, {
-                        method: 'PUT',
-                        headers: { 
-                            'Authorization': `token ${config.token}`, 
-                            'Content-Type': 'application/json' 
-                        },
-                        body: JSON.stringify({ 
-                            message: 'Spark: Test write permission', 
-                            content: testContent 
-                        })
-                    });
-
-                    if (!testRes.ok) {
-                        if (testRes.status === 403) {
-                            notify('noWritePermission', 'error');
-                        } else {
-                            notify('writeTestFailed', 'error');
-                        }
-                        return false;
-                    }
-
-                    // 测试成功，删除测试文件
-                    const testData = await testRes.json();
-                    await fetch(`https://api.github.com/repos/${config.repo}/contents/${config.path}`, {
-                        method: 'DELETE',
-                        headers: { 
-                            'Authorization': `token ${config.token}`, 
-                            'Content-Type': 'application/json' 
-                        },
-                        body: JSON.stringify({ 
-                            message: 'Spark: Remove test file', 
-                            sha: testData.content.sha 
-                        })
-                    });
-                } else if (!contentRes.ok) {
-                    if (contentRes.status === 403) {
-                        notify('noReadPermission', 'error');
-                    } else {
-                        notify('readTestFailed', 'error');
-                    }
-                    return false;
-                } else {
-                    // 文件存在，验证读取成功
-                    const contentData = await contentRes.json();
-                    sha.value = contentData.sha;
-                }
-
-                return true;
-            } catch (e) {
-                console.error('Validation error:', e);
-                notify('validationError', 'error');
-                return false;
-            }
-        };
-
-        const saveConfig = async () => {
-            // 先验证配置
-            const isValid = await validateConfig();
-            if (!isValid) {
+            else if (panel.value === 'delete') open('view', selected.value);
+            else close();
+        }
+        function save() {
+            const { title, code, lang, tags } = form.value;
+            if (!title.trim() || !code.trim()) {
+                problem.value = t('标题和代码都不能为空。', 'Enter a title and code.');
                 return;
             }
-
-            // 验证通过，保存到 localStorage
-            localStorage.setItem('spark_token', config.token);
-            localStorage.setItem('spark_repo', config.repo);
-            notify('configSaved');
-            
-            // 如果文件已存在，自动加载数据
-            if (sha.value) {
-                fetchData();
-            }
-        };
-
-        const exportJSON = () => {
-            const blob = new Blob([JSON.stringify(snippets.value, null, 2)], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url; a.download = `spark_backup.json`;
-            a.click();
-        };
-
-        const openModal = (mode, s = null) => {
-            modal.mode = mode;
-            langDropdownOpen.value = false;
-            if (mode === 'edit' && s) {
-                modal.currentId = s.id; form.title = s.title; form.lang = s.lang; form.code = s.code;
-                form.tagsInput = s.tags ? s.tags.join(' ') : '';
-            } else {
-                modal.currentId = null; form.title = ''; form.lang = 'JS'; form.code = ''; form.tagsInput = '';
-            }
-            modal.show = true;
-        };
-
-        const saveSnippet = async () => {
-            if (!form.title || !form.code) return notify('fieldsIncomplete', 'error');
-            const tagList = form.tagsInput.split(/[,\s]+/).filter(t => t.trim());
-            let newList;
-            if (modal.mode === 'add') {
-                newList = [...snippets.value, { id: Date.now().toString(), title: form.title, lang: form.lang, code: form.code, tags: tagList, createdAt: Date.now() }];
-            } else {
-                newList = snippets.value.map(s => s.id === modal.currentId ? { ...s, title: form.title, lang: form.lang, code: form.code, tags: tagList } : s);
-            }
-            if (await updateRemote(newList)) modal.show = false;
-        };
-
-        const deleteSnippet = (id) => {
-            confirmModal.id = id;
-            confirmModal.show = true;
-        };
-
-        const confirmDelete = async () => {
-            if (confirmModal.id) {
-                await updateRemote(snippets.value.filter(s => s.id !== confirmModal.id));
-                confirmModal.show = false;
-                confirmModal.id = null;
-            }
-        };
-
-        const cancelDelete = () => {
-            confirmModal.show = false;
-            confirmModal.id = null;
-        };
-
-        const copy = (txt) => {
-            const el = document.createElement('textarea');
-            el.value = txt; document.body.appendChild(el);
-            el.select(); document.execCommand('copy');
-            document.body.removeChild(el);
-            notify('copied');
-        };
-
-        const getLangTagStyle = (l) => {
-            const config = LANGUAGE_CONFIG.find(lang => lang.value === l.toUpperCase());
-            return config ? config.tagStyle : 'text-gray-400 border border-white/5';
-        };
-
-        // 获取语言颜色点
-        const getLangColorDot = (l) => {
-            const config = LANGUAGE_CONFIG.find(lang => lang.value === l.toUpperCase());
-            return config ? config.colorDot : 'bg-gray-400';
-        };
-
-        // 将语言代码映射到 highlight.js 支持的语言别名
-        const getLanguageAlias = (lang) => {
-            const config = LANGUAGE_CONFIG.find(l => l.value === lang.toUpperCase());
-            return config ? config.hljsAlias : 'plaintext';
-        };
-
-        // 高亮代码
-        const highlightCode = (code, lang) => {
-            if (!code) return '';
-            try {
-                const alias = getLanguageAlias(lang);
-                if (window.hljs && window.hljs.highlight) {
-                    const result = window.hljs.highlight(code, { language: alias });
-                    return result.value;
-                }
-                return code;
-            } catch (e) {
-                console.error('Highlight error:', e);
-                return code;
-            }
-        };
-
-        const lineCount = computed(() => {
-            const count = (form.code || '').split('\n').length;
-            return count < 5 ? 5 : count; // 至少显示5行
-        });
-
-        const lineNumbersRef = ref(null);
-
-        const syncScroll = (e) => {
-            if (lineNumbersRef.value) {
-                lineNumbersRef.value.scrollTop = e.target.scrollTop;
-            }
-        };
-
-        const handleTab = (e) => {
-            const start = e.target.selectionStart;
-            const end = e.target.selectionEnd;
-            form.code = form.code.substring(0, start) + '    ' + form.code.substring(end);
-            nextTick(() => {
-                e.target.selectionStart = e.target.selectionEnd = start + 4;
+            const seen = new Set();
+            const clean = tags.split(/[\s,，]+/).map(v => v.replace(/^#+/, '')).filter(v => {
+                const key = v.toLowerCase();
+                if (!key || seen.has(key)) return false;
+                seen.add(key);
+                return true;
             });
-        };
-
+            const updatedAt = Date.now();
+            const prev = selected.value;
+            const fields = { title: title.trim(), lang, code, tags: clean, updatedAt };
+            const next = prev ? items.value.map(s => s === prev ? { ...s, ...fields } : s)
+                : [...items.value, { id: crypto.randomUUID?.() || String(updatedAt), createdAt: updatedAt, ...fields }];
+            commit(next, t('片段已保存', 'Snippet saved'), !prev);
+        }
+        function remove() {
+            commit(items.value.filter(s => s !== selected.value), t('片段已删除', 'Snippet deleted'));
+        }
+        async function copy(item) {
+            const text = item.code;
+            copied.value = null;
+            try {
+                if (navigator.clipboard) await navigator.clipboard.writeText(text);
+                else {
+                    const input = document.createElement('textarea');
+                    input.value = text;
+                    (dialog.value.open ? dialog.value : document.body).append(input);
+                    try {
+                        input.select();
+                        if (!document.execCommand('copy')) throw Error();
+                    } finally { input.remove(); }
+                }
+                copied.value = item.id;
+                notify(t('已复制完整代码', 'Full code copied'));
+            } catch { notify(t('复制失败，请打开详情手动复制', 'Copy failed. Select the code manually.')); }
+        }
+        function backup() {
+            const link = document.createElement('a');
+            link.download = 'spark_backup.json';
+            link.href = URL.createObjectURL(new Blob([JSON.stringify(items.value, null, 2)], { type: 'application/json' }));
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        }
+        function syncScroll() {
+            if (!editor.value) return;
+            mirror.value.scrollTop = gutter.value.scrollTop = editor.value.scrollTop;
+            mirror.value.scrollLeft = editor.value.scrollLeft;
+        }
+        function focusCode(event) {
+            if (event.isComposing) return;
+            event.preventDefault();
+            editor.value.focus();
+        }
+        function indent(event) {
+            if (event.shiftKey) return;
+            event.preventDefault();
+            const el = event.target;
+            el.setRangeText('    ', el.selectionStart, el.selectionEnd, 'end');
+            form.value.code = el.value;
+        }
         onMounted(() => {
-            applyTheme(themeMode.value);
-            updateHighlightTheme(themeMode.value);
-            if (isConnected.value) {
-                fetchData();
-            } else if (config.token) {
-                currentView.value = 'settings';
-            }
+            load(active.value, false, true);
+            matchMedia('(max-width: 1000px)').addEventListener('change', () => drawer.value = false);
+            window.addEventListener('beforeunload', e => {
+                if (dirty() || busy.value && ready.value) { e.preventDefault(); e.returnValue = true; }
+            });
+            window.addEventListener('keydown', e => {
+                if (e.isComposing) return;
+                if (panel.value) {
+                    if (panel.value === 'edit' && !confirming.value && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                        e.preventDefault();
+                        save();
+                    }
+                    return;
+                }
+                if (e.key === 'Escape') drawer.value = false;
+                if ((e.key === '/' && e.target !== search.value) || ((e.ctrlKey || e.metaKey) && e.key === 'k')) {
+                    e.preventDefault();
+                    drawer.value = false;
+                    nextTick(() => search.value.focus());
+                }
+            });
         });
-
-        return { currentLang, themeMode, t, toggleLang, toggleTheme, resetView, currentView, config, snippets, loading, syncing, searchQuery, selectedLang, langStats, allTags, filteredSnippets, toasts, modal, form, confirmModal, saveConfig, openModal, saveSnippet, deleteSnippet, confirmDelete, cancelDelete, copy, getLangTagStyle, getLangColorDot, getLanguageAlias, highlightCode, isReady, isConnected, exportJSON, toggleSettings, langDropdownOpen, langOptions, getLangLabel, toggleTag, getTagColor, lineCount, lineNumbersRef, syncScroll, handleTab };
+        return { locale, light, list, t, toast, active, draft, items, ready, busy, problem, dialog, panel,
+            drawer, query, category, starred, sort, search, main, selected, form, editor, mirror, gutter, confirming,
+            favorites, counts, tags, options, results, filter, tagged, toggleTag, load, connect, favorite, open,
+            close, cancel, save, remove, copy, backup, syncScroll, indent, language, lines, highlight,
+            badge, size, copied, highlighted, lineNumbers, focusCode };
+    }
+}).component('preview-code', {
+    props: ['text', 'lang'],
+    setup(props) {
+        const sample = computed(() => props.text.slice(0, 3000).split(/\r\n?|\n/, 6).join('\n'));
+        return { sample, numbers, lines, highlight };
+    },
+    template: `<pre><span class="nums" aria-hidden="true">{{ numbers(lines(sample)) }}</span><code v-html="highlight(sample,lang)"></code></pre>`
+}).component('icon', {
+    props: ['name'],
+    render() {
+        return Vue.h('svg', { class: 'icon', viewBox: '0 0 24 24', 'aria-hidden': true },
+            icons[this.name].map(([tag, attrs]) => Vue.h(tag, attrs)));
     }
 }).mount('#app');
-
