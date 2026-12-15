@@ -103,8 +103,8 @@ h1 { font-size: 24px; letter-spacing: -.025em; font-weight: 650 }
 .layout [aria-pressed=true] { color: var(--accent); background: var(--active) }
 .cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px }
 article {
-    min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto;
-    grid-template-areas: 'summary star' 'preview preview' 'tags copy';
+    min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto auto;
+    grid-template-areas: 'summary summary star' 'preview preview preview' 'tags copy copy';
     align-items: center; border: 1px solid var(--edge); border-radius: 14px;
     padding: 4px 12px 6px; background: color-mix(in srgb,var(--lang) 3%,var(--surface)); transition: border-color .18s;
 }
@@ -112,11 +112,9 @@ article:hover, article:focus-within { border-color: color-mix(in srgb,var(--sub)
 .summary { grid-area: summary; color: var(--ink); text-align: left; padding: 0; gap: 8px; min-height: 36px; justify-content: start }
 .summary:hover { background: transparent; color: var(--accent) }
 .badge { min-width: 28px; padding: 4px 6px; border-radius: 5px; flex: none; font: bold 12px/14px var(--mono); text-align: center; background: var(--lang); color: #141619 }
-.heading { min-width: 0; display: flex; flex: 1; align-items: center; gap: 8px }
-.heading strong { font-size: 15px; font-weight: 600; line-height: 22px }
-.heading small { margin-left: auto; white-space: nowrap }
-.star { grid-area: star }
-.star[aria-pressed=true] { color: var(--star) }
+.summary strong { font-size: 15px; font-weight: 600; line-height: 22px }
+.star { grid-area: star; justify-self: end; width: 36px; height: 36px; margin-right: -6px; border-radius: 50% }
+.star:hover, .star[aria-pressed=true] { background: transparent; color: var(--star) }
 .star[aria-pressed=true] svg { fill: currentColor }
 .preview { grid-area: preview; height: 156px; overflow: hidden; padding: 12px 0; margin: 4px 0; text-align: left; display: block; width: 100% }
 .preview, .preview:hover, .full, .editor { background: var(--code); color: var(--ink); border-radius: 8px }
@@ -129,8 +127,12 @@ article .tags button:focus-visible { outline-offset: -2px }
 .actions { grid-area: copy; display: flex; justify-self: end; gap: 2px }
 .actions .icon { width: 16px; height: 16px }
 .actions button:hover { color: var(--accent) }
+@media (hover: hover) and (pointer: fine) {
+    .actions { transition: opacity .14s }
+    article:not(:hover):not(:has(:focus-visible)) .actions { opacity: 0; pointer-events: none }
+}
 .cards.list { grid-template-columns: minmax(0,1fr); gap: 8px }
-.list article { grid-template-areas: 'summary tags star copy'; grid-template-columns: minmax(0,1fr) 32% auto auto; padding: 6px 12px; gap: 12px }
+.list article { grid-template-areas: 'summary tags copy star'; grid-template-columns: minmax(0,1fr) 32% auto auto; padding: 6px 12px; gap: 12px }
 .empty { text-align: center; margin: 16vh auto; color: var(--sub) }
 .empty .icon { width: 40px; height: 40px }
 .empty h2 { margin: 16px 0 8px }
@@ -207,10 +209,9 @@ form input:not([type=checkbox]), form select, .fields textarea { display: block;
     button.add { padding: 8px 10px }
     .toolbar { gap: 6px; margin-bottom: 16px }
     h1 { font-size: 20px }
-    .list article { grid-template-areas: 'summary star copy'; grid-template-columns: minmax(0,1fr) auto auto; gap: 0; padding: 6px 8px }
+    .list article { grid-template-areas: 'summary copy star'; grid-template-columns: minmax(0,1fr) auto auto; gap: 0; padding: 6px 8px }
     .list .tags { display: none }
-    .list .heading small { display: none }
-    .star, .copy { padding: 10px }
+    .star, .actions button { padding: 10px }
     dialog { padding: 16px }
     .fields { display: block }
     .fields label:last-child { width: 100%; display: flex; align-items: center; justify-content: space-between }

@@ -70,6 +70,20 @@ async function test(browser) {
     console.log('PASS read-only site preview and switch to local library');
     await cards(9);
     assert.equal(calls.length, 0);
+    const actionsOpacity = opacity => page.waitForFunction(value =>
+        getComputedStyle(document.querySelector('.actions')).opacity === value, opacity);
+    await page.mouse.move(0, 0);
+    await actionsOpacity('0');
+    await el('.star').hover();
+    await actionsOpacity('1');
+    assert.equal(await el('.star').evaluate(e => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)');
+    assert.equal(await page.locator('.summary small').count(), 0);
+    await page.mouse.move(0, 0);
+    await actionsOpacity('0');
+    await el('.preview').focus();
+    await page.keyboard.press('Tab');
+    await actionsOpacity('1');
+    console.log('PASS card actions on hover and keyboard focus, transparent star, no header line count');
     await page.keyboard.press('/');
     assert.equal(await el('.search input').evaluate(e => e === document.activeElement), true);
     await fill('.search input', '#api');
@@ -114,13 +128,15 @@ async function test(browser) {
     await closed();
     await page.reload();
     await cards(10);
-    assert.equal(await text('.heading strong'), title);
+    assert.equal(await text('.summary strong'), title);
     assert.equal(await page.locator('article:first-child .tags button').count(), 2);
     for (const width of [320, 375, 700, 701, 1000, 1001, 1320, 1321, 1440, 1920]) {
         await page.setViewportSize({width, height: 760});
         const overflow = await page.evaluate(() => [...document.querySelectorAll('body,header,main,article,.toolbar')]
             .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.tagName));
         assert.deepEqual(overflow, [], 'Overflow at ' + width + ': ' + overflow);
+        assert.ok(await el('article').evaluate(e =>
+            e.getBoundingClientRect().right - e.querySelector('.star svg').getBoundingClientRect().right < 18));
         assert.ok(await el('article').evaluate(e =>
             e.querySelector('.preview').getBoundingClientRect().top - e.getBoundingClientRect().top <= 48));
     }
@@ -139,10 +155,11 @@ async function test(browser) {
     await fill('.fields textarea', '改完了');
     await click('dialog .primary');
     await closed();
-    assert.equal(await text('.heading strong'), '改完了');
+    assert.equal(await text('.summary strong'), '改完了');
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {value: {
         writeText: async text => { window.copied = text; }
     }, configurable: true}));
+    await el('article').hover();
     await click('.copy');
     assert.equal(await page.evaluate(() => window.copied), code);
     await page.evaluate(() => navigator.clipboard.writeText = async () => { throw Error(); });
@@ -186,11 +203,12 @@ async function test(browser) {
     const feedback = Date.now() - started;
     await click('.star');
     await click('.star');
+    await el('article').hover();
     await click('.actions button');
     await fill('.fields textarea', 'queued');
     await click('dialog .primary');
     await closed();
-    assert.equal(await text('.heading strong'), 'queued');
+    assert.equal(await text('.summary strong'), 'queued');
     assert.match(await text('.sync-status'), /4/);
     assert.equal(puts(), before + 1);
     assert.equal(JSON.parse(file)[0].title, '中文');
@@ -211,6 +229,7 @@ async function test(browser) {
     await synced();
     assert.equal(puts(), before + 3);
     console.log('PASS lost response verified without duplicate write');
+    await el('article').hover();
     await click('.actions button');
     await fill('.fields textarea', 'draft');
     status = 409;
@@ -218,7 +237,7 @@ async function test(browser) {
     await closed();
     await el('.sync-error').waitFor();
     assert.match(await text('.sync-error'), /远端/);
-    assert.equal(await text('.heading strong'), 'draft');
+    assert.equal(await text('.summary strong'), 'draft');
     assert.equal(JSON.parse(file)[0].title, 'queued');
     status = 200;
     await click('.sync-error button');
@@ -234,11 +253,11 @@ async function test(browser) {
     await click('.sync-error button');
     await el('.sync-error').waitFor();
     assert.equal(puts(), writes);
-    assert.equal(await text('.heading strong'), 'draft');
+    assert.equal(await text('.summary strong'), 'draft');
     page.once('dialog', d => d.accept());
     await click('.sync-error button:last-child');
     await el('.refresh:not(:disabled)').waitFor();
-    assert.equal(await text('.heading strong'), 'remote change');
+    assert.equal(await text('.summary strong'), 'remote change');
     console.log('PASS divergent remote revision not overwritten, explicit reload');
     await click('.source');
     await fill('input[placeholder="username/repo"]', 'other/repo');
@@ -323,11 +342,15 @@ async function test(browser) {
     assert.equal(await el('#code').inputValue(), 'preserve');
     console.log('PASS legacy config, retry after failed startup, disconnect, storage full');
 
-    const direct = await browser.newPage();
+    const direct = await browser.newPage({hasTouch:true, viewport:{width:390,height:844}});
     direct.on('pageerror', e => errors.push(e.message));
     direct.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await direct.goto(require('node:url').pathToFileURL(path.resolve('index.html')).href);
     assert.equal(await direct.locator('article').count(), 9);
+    assert.equal(await direct.locator('.actions').first().evaluate(e => getComputedStyle(e).opacity), '1');
+    await direct.locator('.actions button').first().tap();
+    assert.ok(await direct.locator('dialog.edit').isVisible());
+    console.log('PASS touch controls remain visible and tappable');
     assert.ok(await direct.locator('.star svg').first().evaluate(el => el.getBBox().width > 0));
     assert.deepEqual(errors, []);
     console.log('PASS direct file open and local icons');

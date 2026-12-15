@@ -115,10 +115,7 @@
                     <article v-for="s in results" :key="s.id" :style="{'--lang':language(s.lang)[1]}">
                         <button class="summary" @click="open('view',s)" :title="s.title">
                             <span class="badge" :title="language(s.lang)[0]" :aria-label="language(s.lang)[0]">{{ badge(s.lang) }}</span>
-                            <span class="heading">
-                                <strong class="truncate">{{ s.title }}</strong>
-                                <small>{{ lines(s.code) }} {{ t('行','lines') }}</small>
-                            </span>
+                            <strong class="truncate">{{ s.title }}</strong>
                         </button>
                         <button v-if="!preview" class="star" :aria-pressed="!!s.favorite" :title="s.favorite?t('取消收藏','Unfavorite'):t('收藏','Favorite')" @click="favorite(s)" :disabled="busy"><icon name="Star"></icon></button>
                         <button v-if="!list" class="preview" @click="open('view',s)" :aria-label="t('查看完整代码','View code')+' '+s.title">
